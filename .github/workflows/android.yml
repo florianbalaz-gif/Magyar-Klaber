@@ -12,7 +12,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Load Firebase configuration when available
+        env:
+          FIREBASE_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$FIREBASE_CONFIG" ]; then
+            printf '%s' "$FIREBASE_CONFIG" > app/google-services.json
+            python3 -m json.tool app/google-services.json > /dev/null
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON not set; building offline prototype."
+          fi
       - run: gradle assembleDebug
+      - name: Show APK signing fingerprints
+        run: gradle :app:signingReport
       - uses: actions/upload-artifact@v4
         with:
           name: Magyar-Klaber-prototype
