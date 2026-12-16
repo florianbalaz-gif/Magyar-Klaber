@@ -235,7 +235,7 @@ public class KlaberOnlineActivity extends Activity {
   row.addView(box,new LinearLayout.LayoutParams(0,-2,1));
   ImageView img=new ImageView(this);photo(img,"");box.addView(img,70,70);
   TextView t=new TextView(this);t.setTextColor(cream);t.setGravity(17);t.setTextSize(13);
-  t.setText(player.startsWith("bot:")?"KI "+seat:player.equals(uid)?"Du":"Spieler");box.addView(t);
+  t.setText(player.startsWith("bot:")?"KI "+player.substring(4):player.equals(uid)?"Du":"Spieler");box.addView(t);
   if(player.startsWith("bot:"))return;
   Map<String,Object> cached=profiles.get(player);
   if(cached!=null){photo(img,(String)cached.get("photo"));t.setText(player.equals(uid)?"Du":(String)cached.get("name"));return;}
@@ -244,13 +244,14 @@ public class KlaberOnlineActivity extends Activity {
    t.setText(player.equals(uid)?"Du":s.getString("name"));
   });
  }
+ int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
  void renderTable(){
   if(!page.equals("table")||room==null)return;
   init();boolean playing="playing".equals(room.getString("status"));title(playing?"Magyar Kláber · Spiel":"Spieltisch");
   List<String> players=seats(room);
   if(playing&&view!=null&&view.get("seats") instanceof List)players=new ArrayList<>((List<String>)view.get("seats"));
-  LinearLayout row=new LinearLayout(this);column.addView(row);
-  for(int i=0;i<4;i++){if(i<players.size())avatar(row,players.get(i),i+1);else{TextView empty=new TextView(this);empty.setText("Platz "+(i+1)+"\nFrei");empty.setTextColor(cream);empty.setGravity(17);row.addView(empty,new LinearLayout.LayoutParams(0,90,1));}}
+  if(!playing){LinearLayout row=new LinearLayout(this);column.addView(row);
+  for(int i=0;i<4;i++){if(i<players.size())avatar(row,players.get(i),i+1);else{TextView empty=new TextView(this);empty.setText("Platz "+(i+1)+"\nFrei");empty.setTextColor(cream);empty.setGravity(17);row.addView(empty,new LinearLayout.LayoutParams(0,dp(60),1));}}}
   if(!playing){
    line(players.size()+" / 4 Spieler · Partner sitzen gegenüber");
    if(host)line("Der Tischleiter muss während des Spiels in der Online-Ansicht bleiben.");
@@ -269,8 +270,19 @@ public class KlaberOnlineActivity extends Activity {
    List<Card> tableCards=cards("table");
    String[] names=new String[4];for(int i=0;i<4;i++)names[i]=display(players,(i+my+4)%4);
    int relativeLeader=(num("leader")-my+4)%4;
-   column.addView(new KlaberTableView(this,tableCards,relativeLeader,names),new LinearLayout.LayoutParams(-1,320));
+   KlaberTableView tableView=new KlaberTableView(this,tableCards,relativeLeader,names);
+   column.addView(tableView,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
+   for(int i=0;i<4;i++){final int seat=i;String player=players.get((i+my+4)%4);
+    if(player.startsWith("bot:"))continue;
+    Map<String,Object> cached=profiles.get(player);
+    if(cached!=null){tableView.setSeat(seat,player.equals(uid)?"Du":String.valueOf(cached.get("name")),decode((String)cached.get("photo")));continue;}
+    db.collection("klaberProfiles").document(player).get().addOnSuccessListener(s->{if(!s.exists())return;
+     profiles.put(player,s.getData());tableView.setSeat(seat,player.equals(uid)?"Du":s.getString("name"),decode(s.getString("photo")));});
+   }
    if(num("winner")>=0)line("Letzter Stich: "+display(players,num("winner")));
+   boolean bidding=Boolean.TRUE.equals(view.get("bidding"));
+   if(bidding){List<Card> hand=cards("hand");line("Deine Karten");
+    column.addView(new KlaberHandView(this,hand,Collections.emptyList(),null),new LinearLayout.LayoutParams(-1,dp(170)));}
    if(Boolean.TRUE.equals(view.get("ended"))){
     line("Endstand: "+view.get("scores"));
     if(host)btn("Neue Runde",()->resetGame(roomId));
@@ -283,9 +295,9 @@ public class KlaberOnlineActivity extends Activity {
     if(Boolean.TRUE.equals(view.get("canBella")))btn("BELLA!",()->send("E",0));
     if(Boolean.TRUE.equals(view.get("canMeld")))btn("Terz / Quart / Quint melden",()->send("D",0));
     List<Card> hand=cards("hand"),legal=cards("legal");
-    if(!hand.isEmpty()){
+    if(!bidding&&!hand.isEmpty()){
      line("Deine Karten · Antippen zum Spielen");
-     column.addView(new KlaberHandView(this,hand,legal,c->send("P",OnlineGame.id(c))),new LinearLayout.LayoutParams(-1,200));
+     column.addView(new KlaberHandView(this,hand,legal,c->send("P",OnlineGame.id(c))),new LinearLayout.LayoutParams(-1,dp(170)));
     }
     line("Stich "+Math.min(8,num("tricks")+1)+" / 8 · Punkte "+view.get("scores"));
    }
@@ -294,7 +306,7 @@ public class KlaberOnlineActivity extends Activity {
  }
  String display(List<String> players,int p){
   if(p<0||p>=players.size())return "Unbekannt";
-  String id=players.get(p);if(id.equals(uid))return "Du";if(id.startsWith("bot:"))return "KI "+(p+1);
+  String id=players.get(p);if(id.equals(uid))return "Du";if(id.startsWith("bot:"))return "KI "+id.substring(4);
   Map<String,Object> data=profiles.get(id);return data==null?"Spieler "+(p+1):String.valueOf(data.get("name"));
  }
  int num(String k){Object n=view.get(k);return n instanceof Number?((Number)n).intValue():-1;}

@@ -49,7 +49,7 @@ final class KlaberCardArt {
   c.save();c.rotate(180,r.centerX(),r.centerY());p.setColor(color);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(w*.23f);
   c.drawText(RANK[rank],r.left+w*.08f,r.top+h*.17f,p);
   symbol(c,p,card.suit,r.left+w*.145f,r.top+h*.235f,w*.072f,color);c.restore();
-  if(!enabled){p.setColor(0x44000000);c.drawRoundRect(r,rad,rad,p);}
+  // Keep the printed paper opaque during bidding and when waiting.
  }
     private static void symbol(Canvas c,Paint p,Suit suit,float x,float y,float s,int color){
         c.save();c.translate(x,y);c.scale(s,s);p.setColor(color);p.setStyle(Paint.Style.FILL);
