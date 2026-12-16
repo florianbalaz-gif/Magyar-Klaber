@@ -14,17 +14,14 @@ Eigenständige Android-App für ungarisches Kláber.
 Android-Offline-Prototyp und Google-Anmeldecode vorhanden. Online-Lobby mit zufälliger Tischsuche und privaten Einladungscodes implementiert; Online-Kartenspiel und vollständige Spieltests stehen aus. Die signierte APK und die Google-Anmeldung sind erst nach erfolgreichem Build und Gerätetest bestätigt.
 
 ## Firebase und stabile APK-Signatur
-Unter Settings → Secrets and variables → Actions folgende Repository-Secrets setzen:
+Unter Settings → Secrets and variables → Actions zwei Repository-Secrets setzen:
 
-- `GOOGLE_SERVICES_JSON`: vollständige Firebase Android-Konfigurationsdatei.
-- `KLABER_KEYSTORE_BASE64`: Base64-Inhalt des privaten, dauerhaft aufbewahrten APK-Keystores.
-- `KLABER_KEYSTORE_PASSWORD`: Keystore-Passwort.
-- `KLABER_KEY_ALIAS`: Schlüsselalias.
-- `KLABER_KEY_PASSWORD`: Schlüsselpasswort.
+- `GOOGLE_SERVICES_JSON`: aktualisierte Firebase Android-Konfigurationsdatei.
+- `KLABER_SIGNING_JSON`: privates JSON-Paket mit Base64-PKCS12-Keystore, Store-Passwort, Alias und Key-Passwort.
 
-Der private Schlüssel darf nie ins Repository gelangen. Für Updates muss derselbe Schlüssel verwendet werden wie bei der bereits installierten App. Bei einer neuen Erstinstallation kann ein neuer Schlüssel verwendet werden; dessen SHA-1 muss zuerst in Firebase registriert und die Konfigurationsdatei aktualisiert werden. Google als Anmeldemethode in Firebase Authentication aktivieren.
+Den privaten Schlüssel und das JSON-Paket niemals ins Repository einchecken. Ein geschütztes Offline-Backup aufbewahren. In Firebase den SHA-1 und SHA-256 des dauerhaften Schlüssels hinzufügen, Google-Anmeldung aktivieren und die Konfiguration erneut herunterladen. Da frühere Debug-APKs andere Signaturen haben, ist vor der ersten Installation der stabil signierten APK eine Deinstallation erforderlich (lokale Daten gehen verloren).
 
-Automatische Push-Builds erzeugen nur einen Debug-Prototyp. Unter Actions → Android prototype → Run workflow wird zusätzlich eine Release-APK erstellt und ihr SHA-1 gegen den Android-OAuth-Eintrag geprüft. Nur bei erfolgreicher Prüfung wird `Magyar-Klaber-signed` als separates Build-Artefakt hochgeladen. Die Veröffentlichung als GitHub Release erfolgt separat. Debug-Prototypen sind nicht für reguläre Updates geeignet.
+Alle Push-Builds und manuell gestarteten Builds verwenden die stabile Signatur, sobald das Secret eingerichtet ist. Der Build prüft den SHA-1 gegen den Firebase Android OAuth-Client und stellt nur bei Übereinstimmung die signierte APK bereit. Ohne Signatur-Secret wird nur der Debug-Prototyp gebaut. Die Veröffentlichung als GitHub Release erfolgt separat.
 
 ## Online-Lobby (V1.3)
 In Firebase Authentication Google-Anmeldung aktivieren, Cloud Firestore im Native-Modus anlegen und die Regeln aus `firestore.rules` veröffentlichen (z. B. `firebase deploy --only firestore:rules --project balaz-klaber` nach Anmeldung mit berechtigtem Konto). Die Regeln vor Produktionsbetrieb im Emulator prüfen. Die Lobby enthält nur Sitzplatz-UIDs, Sichtbarkeit und Erstellungszeit; keine E-Mails und keine Karten. Private Tische sind nicht öffentlich aufgelistet, aber über ihren zufälligen Einladungscode für angemeldete Nutzer zugänglich. Die Suche wählt zufällig unter bis zu 30 öffentlichen Tischen mit freien Plätzen. Sitzplätze bleiben beim Verlassen des Bildschirms oder App-Abbruch erhalten; zum Freigeben ausdrücklich „Tisch verlassen“ nutzen. Automatische Bereinigung, KI-Ersatzspieler, feste Teams im Spiel und synchronisierte Spielzüge sind noch nicht implementiert.
