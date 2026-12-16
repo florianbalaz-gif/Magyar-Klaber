@@ -6,25 +6,65 @@ import android.view.Gravity;
 import java.util.*;
 import de.balaz.klaber.KlaberRules.*;
 public class MainActivity extends Activity {
+ final android.os.Handler gameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+ android.speech.tts.TextToSpeech voice; boolean voiceReady=false,sound=true,gameActive=false,bidWaiting=false;
+ List<List<Meld>> availableMelds=new ArrayList<>(),calledMelds=new ArrayList<>();
+ boolean[] meldCalled=new boolean[4];
+ String lastBid="",notice="";
  KlaberAuth account; KlaberLobby lobby; LinearLayout root; KlaberDeal deal; KlaberBidding bidding; Suit trump;
  List<List<Card>> hands=new ArrayList<>(); List<Card> played=new ArrayList<>();
  KlaberTrick trick; int leader,round; KlaberKontra kontra; int[] meldPoints=new int[2]; boolean[] bellaEligible=new boolean[4],bellaCalled=new boolean[4]; int[] bellaPoints=new int[2]; int[] score=new int[2];
  String[] suits={"Eichel","Blatt","Schellen","Herz"}, ranks={"7","8","9","10","Unter","Ober","König","Ass"};
- public void onCreate(Bundle b){super.onCreate(b);account=new KlaberAuth(this);base();label("MAGYAR KLÁBER");label("Suche nach Updates …");StartupUpdate.check(this,()->menu());}
+ public void onCreate(Bundle b){super.onCreate(b);sound=getPreferences(0).getBoolean("sound",true);voice=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&voice!=null){voiceReady=voice.setLanguage(java.util.Locale.GERMAN)>=0;}});account=new KlaberAuth(this);base();label("MAGYAR KLÁBER");label("Suche nach Updates …");StartupUpdate.check(this,()->menu());}
  void base(){root=new LinearLayout(this);root.setOrientation(1);root.setPadding(16,24,16,16);root.setBackgroundColor(0xff103c32);setContentView(root);if(android.os.Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets z=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(16,24+z.top,16,16+z.bottom);return i;});}
  void label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(0xfff4dfae);t.setTextSize(18);t.setGravity(Gravity.CENTER);root.addView(t);}
  void button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(0xfff8e6bd);b.setTextSize(15);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff275b48,0xff163d32});bg.setCornerRadius(18);bg.setStroke(2,0xffb89961);b.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(4,5,4,5);root.addView(b,lp);b.setOnClickListener(v->r.run());}
  String name(Card c){return suits[c.suit.ordinal()]+" "+ranks[c.rank.ordinal()];}
- void menu(){if(lobby!=null){lobby.close();lobby=null;}base();label("MAGYAR KLÁBER");root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,0,1));if(account.user()!=null){String n=account.user().getDisplayName();label("Angemeldet: "+(n==null?"Google-Konto":n));button("Online spielen",()->{lobby=new KlaberLobby(this);lobby.open();});button("Abmelden",()->account.logout(this::menu));}else{button("Mit Google anmelden",()->account.login(this::menu));if(!account.configured())label("Google-Anmeldung benötigt Firebase-Konfiguration");}button("Mit 3 KI spielen",()->start());label("V1.4 · Offline-Spiel und Online-Lobby");}
- @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else super.onBackPressed();}
- @Override protected void onDestroy(){if(lobby!=null)lobby.close();super.onDestroy();}
- void start(){deal=new KlaberDeal(new Random());deal.initial(0);bidding=new KlaberBidding(0);score=new int[2];round=0;bidScreen();}
- void bidScreen(){while(!bidding.finished()&&bidding.currentPlayer()!=0){int p=bidding.currentPlayer();bidding.bid(p,KlaberAI.bid(deal.hand(p),bidding.highestBid()));}
- if(bidding.finished()){if(bidding.redeal()){base();label("Alle passen");button("Neu geben",()->start());return;}trump=bidding.trump();kontra=new KlaberKontra(bidding.winner()%2);deal.finish(0);hands.clear();for(int p=0;p<4;p++){List<Card> h=deal.hand(p);KlaberDeal.sort(h,trump);hands.add(h);}List<Meld> a=new ArrayList<>(),b=new ArrayList<>();for(int p=0;p<4;p++)(p%2==0?a:b).addAll(KlaberMelds.detect(hands.get(p)));meldPoints=KlaberRules.meldScores(a,b,Comparator.comparingInt(x->x==trump?4:x.ordinal()));bellaPoints=new int[2];bellaCalled=new boolean[4];for(int p=0;p<4;p++)bellaEligible[p]=KlaberMelds.hasBella(hands.get(p),trump);leader=0;newTrick();table("Meldungen: "+meldPoints[0]+" : "+meldPoints[1]);return;}
- base();label("Reizen · "+bidding.highestBid());label("Deine fünf Karten");root.addView(new KlaberHandView(this,deal.hand(0),deal.hand(0),null),new LinearLayout.LayoutParams(-1,(int)(155*getResources().getDisplayMetrics().density)));for(int i=bidding.highestBid()+1;i<=4;i++){final int k=i;button(i+" · "+suits[i-1],()->{bidding.bid(0,k);bidScreen();});}button("Passen",()->{bidding.bid(0,0);bidScreen();});}
+ void menu(){gameActive=false;gameHandler.removeCallbacksAndMessages(null);if(lobby!=null){lobby.close();lobby=null;}base();label("MAGYAR KLÁBER");root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,0,1));if(account.user()!=null){String n=account.user().getDisplayName();label("Angemeldet: "+(n==null?"Google-Konto":n));button("Online spielen",()->{lobby=new KlaberLobby(this);lobby.open();});button("Abmelden",()->account.logout(this::menu));}else{button("Mit Google anmelden",()->account.login(this::menu));if(!account.configured())label("Google-Anmeldung benötigt Firebase-Konfiguration");}button("Mit 3 KI spielen",()->start());button("Spielrufe: "+(sound?"An":"Aus"),()->{sound=!sound;getPreferences(0).edit().putBoolean("sound",sound).apply();menu();});label("V1.5 · Offline-Spiel und Online-Lobby");}
+ @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
+ @Override protected void onDestroy(){gameHandler.removeCallbacksAndMessages(null);if(voice!=null){voice.stop();voice.shutdown();}if(lobby!=null)lobby.close();super.onDestroy();}
+ void start(){gameHandler.removeCallbacksAndMessages(null);gameActive=true;bidWaiting=false;lastBid="";notice="";deal=new KlaberDeal(new Random());deal.initial(0);bidding=new KlaberBidding(0);score=new int[2];round=0;bidScreen();}
+ String playerName(int p){return new String[]{"Du","KI 1","Partner","KI 2"}[p];}
+ void announce(String words){if(sound&&voiceReady&&voice!=null)voice.speak(words,android.speech.tts.TextToSpeech.QUEUE_ADD,null,java.util.UUID.randomUUID().toString());}
+ String meldName(Meld m){switch(m.length){case 3:return "Terz";case 4:return "Quart";case 5:return "Quint";case 6:return "Sixt";default:return m.length+"er Folge";}}
+ String meldText(List<Meld> list){List<String> names=new ArrayList<>();for(Meld m:list)names.add(meldName(m));return android.text.TextUtils.join(" · ",names);}
+ void applyBid(int p,int value){bidding.bid(p,value);lastBid=playerName(p)+": "+(value==0?"Passe":value+" · "+suits[value-1]);if(p!=0)announce(value==0?"Passe":suits[value-1]);bidScreen();}
+ void bidScreen(){
+ if(!gameActive)return;
+ if(bidding.finished()){if(bidding.redeal()){base();label("Alle passen");button("Neu geben",()->start());return;}trump=bidding.trump();kontra=new KlaberKontra(bidding.winner()%2);deal.finish(0);hands.clear();availableMelds.clear();calledMelds.clear();meldCalled=new boolean[4];meldPoints=new int[2];for(int p=0;p<4;p++){List<Card> h=deal.hand(p);KlaberDeal.sort(h,trump);hands.add(h);availableMelds.add(KlaberMelds.detect(h));calledMelds.add(new ArrayList<>());}bellaPoints=new int[2];bellaCalled=new boolean[4];for(int p=0;p<4;p++)bellaEligible[p]=KlaberMelds.hasBella(hands.get(p),trump);leader=0;newTrick();advance("Trumpf: "+suits[trump.ordinal()]);return;}
+ base();label("Reizen · "+bidding.highestBid());label(lastBid.isEmpty()?"Wer bietet zuerst?":lastBid);label("Am Zug: "+playerName(bidding.currentPlayer()));root.addView(new KlaberHandView(this,deal.hand(0),deal.hand(0),null),new LinearLayout.LayoutParams(-1,(int)(155*getResources().getDisplayMetrics().density)));
+ if(bidding.currentPlayer()==0){for(int i=bidding.highestBid()+1;i<=4;i++){final int k=i;button(i+" · "+suits[i-1],()->{if(bidding.currentPlayer()==0)applyBid(0,k);});}button("Passen",()->{if(bidding.currentPlayer()==0)applyBid(0,0);});}
+ else{int p=bidding.currentPlayer();gameHandler.postDelayed(()->{if(gameActive&&!bidding.finished()&&bidding.currentPlayer()==p)applyBid(p,KlaberAI.bid(deal.hand(p),bidding.highestBid()));},750);}
+ }
+ void declare(int p,boolean yes){if(meldCalled[p])return;meldCalled[p]=true;if(yes){calledMelds.get(p).addAll(availableMelds.get(p));if(!calledMelds.get(p).isEmpty()){notice=playerName(p)+": "+meldText(calledMelds.get(p));announce(meldText(calledMelds.get(p)));}}}
+ void scoreMelds(){List<Meld> a=new ArrayList<>(),b=new ArrayList<>();for(int p=0;p<4;p++)(p%2==0?a:b).addAll(calledMelds.get(p));meldPoints=KlaberRules.meldScores(a,b,Comparator.comparingInt(x->x==trump?4:x.ordinal()));}
  void newTrick(){played.clear();trick=new KlaberTrick(leader,trump);}
- void callBella(int p){if(bellaEligible[p]&&!bellaCalled[p]){bellaCalled[p]=true;bellaPoints[p%2]+=20;}} void play(int p,Card c){trick.play(p,c,hands.get(p));played.add(c);if(p!=0&&c.suit==trump&&(c.rank==Rank.KING||c.rank==Rank.OBER))callBella(p);}
- void ai(){while(!trick.complete()&&trick.next()!=0){int p=trick.next();play(p,KlaberAI.choose(hands.get(p),played,leader,p,trump));}}
- void showCompletedTrick(int w){base();label("Stich: Spieler "+(w+1));label("Punkte: "+score[0]+" : "+score[1]);root.addView(new KlaberTableView(this,played,leader),new LinearLayout.LayoutParams(-1,0,1));label("Nächster Stich …");new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(isFinishing()||isDestroyed())return;leader=w;newTrick();table("Stich: Spieler "+(w+1));},1300);}
- void table(String msg){base();label("Trumpf: "+suits[trump.ordinal()]+" · "+score[0]+" : "+score[1]);label(msg);label("Spielwert ×"+kontra.multiplier());if(round==8){label("Meldungen: "+meldPoints[0]+" : "+meldPoints[1]);label("Endstand: "+kontra.apply(score[0]+meldPoints[0]+bellaPoints[0])+" : "+kontra.apply(score[1]+meldPoints[1]+bellaPoints[1]));label("Runde beendet");button("Neue Runde",()->start());return;}ai();if(kontra.canCall(0))button(new String[]{"KONTRA","REKONTRA","SUBKONTRA","HIRSCHKONTRA"}[kontra.level()],()->{String call=kontra.call(0);table(call);});root.addView(new KlaberTableView(this,played,leader),new LinearLayout.LayoutParams(-1,0,1));if(bellaEligible[0]&&!bellaCalled[0])button("BELLA!",()->{callBella(0);table("Bella · 20 Punkte");});List<Card> legal=KlaberRules.legalCards(hands.get(0),played.isEmpty()?null:played.get(0).suit,trump);root.addView(new KlaberHandView(this,hands.get(0),legal,c->{play(0,c);ai();int w=trick.winner();round++;score[w%2]+=trick.points()+(round==8?10:0);showCompletedTrick(w);}),new LinearLayout.LayoutParams(-1,(int)(150*getResources().getDisplayMetrics().density)));}
+ void callBella(int p){if(bellaEligible[p]&&!bellaCalled[p]){bellaCalled[p]=true;bellaPoints[p%2]+=20;notice=playerName(p)+": BELLA!";announce("Bella");}}
+ void play(int p,Card c){if(!meldCalled[p])declare(p,false);trick.play(p,c,hands.get(p));played.add(c);if(p!=0&&c.suit==trump&&(c.rank==Rank.KING||c.rank==Rank.OBER))callBella(p);}
+ void advance(String msg){
+ if(!gameActive)return;
+ gameHandler.removeCallbacksAndMessages(null);
+ if(trick.complete()){
+   int w=trick.winner();round++;score[w%2]+=trick.points()+(round==8?10:0);
+   if(round==1)scoreMelds();
+   render(playerName(w)+" gewinnt den Stich",false);
+   gameHandler.postDelayed(()->{if(!gameActive)return;if(round==8){finishRound();return;}leader=w;newTrick();notice="";advance(playerName(w)+" spielt aus");},1500);
+   return;
+ }
+ int p=trick.next();
+ if(p!=0&&!meldCalled[p])declare(p,true);
+ render(msg,p==0);
+ if(p!=0)gameHandler.postDelayed(()->{if(!gameActive||trick.complete()||trick.next()!=p)return;play(p,KlaberAI.choose(hands.get(p),played,leader,p,trump));advance(playerName(p)+" hat gespielt");},900);
+ }
+ void render(String msg,boolean myTurn){
+ base();label("Trumpf: "+suits[trump.ordinal()]+" · "+score[0]+" : "+score[1]);label(msg);label("Stich "+Math.min(8,round+(trick.complete()?0:1))+"/8 · Spielwert ×"+kontra.multiplier());
+ if(!notice.isEmpty()){TextView call=new TextView(this);call.setText(notice);call.setTextSize(21);call.setGravity(Gravity.CENTER);call.setTextColor(0xffffd477);root.addView(call);call.setAlpha(.35f);call.animate().alpha(1).setDuration(350).start();}
+ if(!trick.complete()&&kontra.canCall(0))button(new String[]{"KONTRA","REKONTRA","SUBKONTRA","HIRSCHKONTRA"}[kontra.level()],()->{if(trick.complete()||!kontra.canCall(0))return;notice=kontra.call(0)+"!";announce(notice);render("Spielwert ×"+kontra.multiplier(),trick.next()==0);});
+ root.addView(new KlaberTableView(this,played,leader),new LinearLayout.LayoutParams(-1,0,1));
+ if(myTurn&&!meldCalled[0]&&!availableMelds.get(0).isEmpty())button(meldText(availableMelds.get(0))+" melden",()->{declare(0,true);render("Du bist am Zug",true);});
+ if(!trick.complete()&&bellaEligible[0]&&!bellaCalled[0])button("BELLA!",()->{callBella(0);render(msg,trick.next()==0);});
+ List<Card> legal=myTurn?KlaberRules.legalCards(hands.get(0),played.isEmpty()?null:played.get(0).suit,trump):Collections.emptyList();
+ root.addView(new KlaberHandView(this,hands.get(0),legal,c->{if(!gameActive||trick.complete()||trick.next()!=0)return;play(0,c);advance("Du hast gespielt");}),new LinearLayout.LayoutParams(-1,(int)(150*getResources().getDisplayMetrics().density)));
+ }
+ void finishRound(){base();int a=kontra.apply(score[0]+meldPoints[0]+bellaPoints[0]),b=kontra.apply(score[1]+meldPoints[1]+bellaPoints[1]);label(a==b?"Unentschieden":a>b?"Dein Team gewinnt!":"Gegnerisches Team gewinnt!");label("Endstand: "+a+" : "+b);label("Stichpunkte: "+score[0]+" : "+score[1]);label("Meldungen: "+meldPoints[0]+" : "+meldPoints[1]);label("Bella: "+bellaPoints[0]+" : "+bellaPoints[1]);label("Spielwert ×"+kontra.multiplier());button("Neue Runde",()->start());button("Hauptmenü",()->menu());}
 }
