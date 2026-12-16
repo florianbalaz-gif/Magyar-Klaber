@@ -16,6 +16,6 @@ public final class KlaberDeal {
  public void finish(int first){if(cursor!=20||first<0||first>3)throw new IllegalStateException();packet(first,3);}
  public List<KlaberRules.Card> hand(int player){return new ArrayList<>(hands.get(player));}
  public static void sort(List<KlaberRules.Card> cards,KlaberRules.Suit trump){
-  cards.sort(Comparator.comparingInt((KlaberRules.Card c)->c.suit==trump?-1:c.suit.ordinal()).thenComparingInt(c->-(c.suit==trump?KlaberRules.trumpRank(c.rank):KlaberRules.normalRank(c.rank)));
+  cards.sort(Comparator.comparingInt((KlaberRules.Card c)->c.suit==trump?-1:c.suit.ordinal()).thenComparingInt(c->-(c.suit==trump?KlaberRules.trumpRank(c.rank):KlaberRules.normalRank(c.rank))));
  }
 }
