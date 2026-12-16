@@ -1,0 +1,9 @@
+# Local Firebase configuration
+/app/google-services.json
+
+# Android build outputs
+.gradle/
+**/build/
+local.properties
+*.jks
+*.keystore
