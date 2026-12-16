@@ -29,3 +29,47 @@ jobs:
         with:
           name: Magyar-Klaber-prototype
           path: app/build/outputs/apk/debug/*.apk
+      - name: Build and verify stable signed APK
+        id: stable
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          KLABER_KEYSTORE_BASE64: ${{ secrets.KLABER_KEYSTORE_BASE64 }}
+          KLABER_KEYSTORE_PASSWORD: ${{ secrets.KLABER_KEYSTORE_PASSWORD }}
+          KLABER_KEY_ALIAS: ${{ secrets.KLABER_KEY_ALIAS }}
+          KLABER_KEY_PASSWORD: ${{ secrets.KLABER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ ! -s app/google-services.json ] || [ -z "$KLABER_KEYSTORE_BASE64" ] || [ -z "$KLABER_KEYSTORE_PASSWORD" ] || [ -z "$KLABER_KEY_ALIAS" ] || [ -z "$KLABER_KEY_PASSWORD" ]; then
+            echo "::error::Firebase configuration or stable signing secrets missing."
+            exit 1
+          fi
+          export KLABER_KEYSTORE_PATH="$RUNNER_TEMP/klaber-signing.keystore"
+          trap 'rm -f "$KLABER_KEYSTORE_PATH"' EXIT
+          umask 077
+          printf '%s' "$KLABER_KEYSTORE_BASE64" | base64 --decode > "$KLABER_KEYSTORE_PATH"
+          gradle :app:assembleRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" > "$RUNNER_TEMP/klaber-cert.txt"
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          config = json.loads(Path("app/google-services.json").read_text())
+          allowed = {o["android_info"]["certificate_hash"].replace(":", "").lower()
+                     for c in config["client"]
+                     if c["client_info"]["android_client_info"]["package_name"] == "de.balaz.klaber"
+                     for o in c.get("oauth_client", [])
+                     if o.get("client_type") == 1 and o.get("android_info", {}).get("package_name") == "de.balaz.klaber"}
+          report = (Path(os.environ["RUNNER_TEMP"]) / "klaber-cert.txt").read_text()
+          actual = re.search(r"Signer #1 certificate SHA-1 digest:\s*([0-9a-fA-F:]+)", report)
+          if not actual or actual.group(1).replace(":", "").lower() not in allowed:
+              raise SystemExit("APK SHA-1 does not match Firebase Android OAuth client.")
+          print("APK signature verified and SHA-1 matches Firebase.")
+          PY
+          mkdir -p dist
+          cp "$APK" dist/Magyar-Klaber.apk
+      - uses: actions/upload-artifact@v4
+        if: steps.stable.outcome == 'success'
+        with:
+          name: Magyar-Klaber-signed
+          path: dist/Magyar-Klaber.apk
