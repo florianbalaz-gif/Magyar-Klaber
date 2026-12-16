@@ -12,6 +12,7 @@ android {
         if (stableSigning) {
             release {
                 storeFile file(signingPath)
+                storeType 'PKCS12'
                 storePassword signingPassword
                 keyAlias signingAlias
                 keyPassword signingKeyPassword
