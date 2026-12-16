@@ -6,7 +6,7 @@ import android.view.Gravity;
 import java.util.*;
 import de.balaz.klaber.KlaberRules.*;
 public class MainActivity extends Activity {
- KlaberAuth account; LinearLayout root; KlaberDeal deal; KlaberBidding bidding; Suit trump;
+ KlaberAuth account; KlaberLobby lobby; LinearLayout root; KlaberDeal deal; KlaberBidding bidding; Suit trump;
  List<List<Card>> hands=new ArrayList<>(); List<Card> played=new ArrayList<>();
  KlaberTrick trick; int leader,round; KlaberKontra kontra; int[] meldPoints=new int[2]; boolean[] bellaEligible=new boolean[4],bellaCalled=new boolean[4]; int[] bellaPoints=new int[2]; int[] score=new int[2];
  String[] suits={"Eichel","Blatt","Schellen","Herz"}, ranks={"7","8","9","10","Unter","Ober","König","Ass"};
@@ -15,7 +15,9 @@ public class MainActivity extends Activity {
  void label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(0xfff4dfae);t.setTextSize(18);t.setGravity(Gravity.CENTER);root.addView(t);}
  void button(String s,Runnable r){Button b=new Button(this);b.setText(s);root.addView(b);b.setOnClickListener(v->r.run());}
  String name(Card c){return suits[c.suit.ordinal()]+" "+ranks[c.rank.ordinal()];}
- void menu(){base();label("MAGYAR KLÁBER");root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,0,1));if(account.user()!=null){String n=account.user().getDisplayName();label("Angemeldet: "+(n==null?"Google-Konto":n));button("Abmelden",()->account.logout(this::menu));}else{button("Mit Google anmelden",()->account.login(this::menu));if(!account.configured())label("Google-Anmeldung benötigt Firebase-Konfiguration");}button("Mit 3 KI spielen",()->start());label("Offline · V1.2");}
+ void menu(){if(lobby!=null){lobby.close();lobby=null;}base();label("MAGYAR KLÁBER");root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,0,1));if(account.user()!=null){String n=account.user().getDisplayName();label("Angemeldet: "+(n==null?"Google-Konto":n));button("Online spielen",()->{lobby=new KlaberLobby(this);lobby.open();});button("Abmelden",()->account.logout(this::menu));}else{button("Mit Google anmelden",()->account.login(this::menu));if(!account.configured())label("Google-Anmeldung benötigt Firebase-Konfiguration");}button("Mit 3 KI spielen",()->start());label("V1.3 · Offline-Spiel und Online-Lobby");}
+ @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else super.onBackPressed();}
+ @Override protected void onDestroy(){if(lobby!=null)lobby.close();super.onDestroy();}
  void start(){deal=new KlaberDeal(new Random());deal.initial(0);bidding=new KlaberBidding(0);score=new int[2];round=0;bidScreen();}
  void bidScreen(){while(!bidding.finished()&&bidding.currentPlayer()!=0){int p=bidding.currentPlayer();bidding.bid(p,KlaberAI.bid(deal.hand(p),bidding.highestBid()));}
  if(bidding.finished()){if(bidding.redeal()){base();label("Alle passen");button("Neu geben",()->start());return;}trump=bidding.trump();kontra=new KlaberKontra(bidding.winner()%2);deal.finish(0);hands.clear();for(int p=0;p<4;p++){List<Card> h=deal.hand(p);KlaberDeal.sort(h,trump);hands.add(h);}List<Meld> a=new ArrayList<>(),b=new ArrayList<>();for(int p=0;p<4;p++)(p%2==0?a:b).addAll(KlaberMelds.detect(hands.get(p)));meldPoints=KlaberRules.meldScores(a,b,Comparator.comparingInt(x->x==trump?4:x.ordinal()));bellaPoints=new int[2];bellaCalled=new boolean[4];for(int p=0;p<4;p++)bellaEligible[p]=KlaberMelds.hasBella(hands.get(p),trump);leader=0;newTrick();table("Meldungen: "+meldPoints[0]+" : "+meldPoints[1]);return;}
