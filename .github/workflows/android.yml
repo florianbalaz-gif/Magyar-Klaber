@@ -65,6 +65,7 @@ jobs:
                          for o in c.get("oauth_client", [])
                          if o.get("client_type") == 1 and o.get("android_info", {}).get("package_name") == "de.balaz.klaber"}
               actual = re.search(r"Signer #1 certificate SHA-1 digest:\s*([0-9a-fA-F:]+)", report)
+              print("APK signer report:", report)
               print("APK certificate SHA-1:", actual.group(1) if actual else "unavailable")
               print("Firebase Android OAuth SHA-1:", ", ".join(sorted(allowed)) or "none")
               if not actual or actual.group(1).replace(":", "").lower() not in allowed:
