@@ -2,7 +2,28 @@ plugins { id 'com.android.application' }
 if (file('google-services.json').exists()) {
     apply plugin: 'com.google.gms.google-services'
 }
+def signingPath = System.getenv('KLABER_KEYSTORE_PATH')
+def signingPassword = System.getenv('KLABER_KEYSTORE_PASSWORD')
+def signingAlias = System.getenv('KLABER_KEY_ALIAS')
+def signingKeyPassword = System.getenv('KLABER_KEY_PASSWORD')
+def stableSigning = [signingPath, signingPassword, signingAlias, signingKeyPassword].every { it }
 android {
+    signingConfigs {
+        if (stableSigning) {
+            release {
+                storeFile file(signingPath)
+                storePassword signingPassword
+                keyAlias signingAlias
+                keyPassword signingKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (stableSigning) signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
     namespace 'de.balaz.klaber'
     compileSdk 35
     defaultConfig {
