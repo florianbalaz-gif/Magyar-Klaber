@@ -7,6 +7,20 @@ public final class KlaberRules {
   public final Suit suit; public final Rank rank;
   public Card(Suit suit, Rank rank) { this.suit=suit; this.rank=rank; }
  }
+ // The Ober of the trump suit is the highest trump and is worth 20 points.
+ private static final int[] NORMAL_RANK={0,1,2,6,3,4,5,7};
+ private static final int[] TRUMP_RANK={0,1,6,4,2,7,3,5};
+ private static final int[] CARD_POINTS={0,0,0,10,2,3,4,11};
+ public static int trumpRank(Rank rank){return TRUMP_RANK[rank.ordinal()];}
+ public static int normalRank(Rank rank){return NORMAL_RANK[rank.ordinal()];}
+ public static int strength(Card c,Suit lead,Suit trump){
+  return c.suit==trump?100+trumpRank(c.rank):c.suit==lead?20+normalRank(c.rank):0;
+ }
+ public static int cardPoints(Card c,Suit trump){
+  if(c.suit==trump&&c.rank==Rank.OBER)return 20;
+  if(c.suit==trump&&c.rank==Rank.NINE)return 14;
+  return CARD_POINTS[c.rank.ordinal()];
+ }
  public static List<Card> legalCards(List<Card> hand, Suit lead, Suit trump) {
   if (lead==null) return new ArrayList<>(hand);
   List<Card> result=new ArrayList<>();

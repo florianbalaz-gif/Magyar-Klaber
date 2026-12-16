@@ -2,7 +2,24 @@ package de.balaz.klaber;
 import java.util.*;
 import de.balaz.klaber.KlaberRules.*;
 public class OnlineGameTest {
+ static Card card(Suit s,Rank r){return new Card(s,r);}
+ static void testTrumpOber(){
+  for(Suit trump:Suit.values()){
+   Card ober=card(trump,Rank.OBER),ace=card(trump,Rank.ACE);
+   if(KlaberRules.cardPoints(ober,trump)!=20)throw new AssertionError("Ober points");
+   for(Rank rank:Rank.values())if(rank!=Rank.OBER&&KlaberRules.strength(ober,trump,trump)<=KlaberRules.strength(card(trump,rank),trump,trump))throw new AssertionError("Ober rank");
+   for(int oberSeat=0;oberSeat<4;oberSeat++)for(int aceSeat=0;aceSeat<4;aceSeat++)if(oberSeat!=aceSeat){
+    KlaberTrick trick=new KlaberTrick(0,trump);
+    for(int p=0;p<4;p++){
+     Card c=p==oberSeat?ober:p==aceSeat?ace:card(Suit.values()[(trump.ordinal()+p+1)%4]==trump?Suit.values()[(trump.ordinal()+1)%4]:Suit.values()[(trump.ordinal()+p+1)%4],Rank.SEVEN);
+     List<Card> hand=new ArrayList<>();hand.add(c);trick.play(p,c,hand);
+    }
+    if(trick.winner()!=oberSeat)throw new AssertionError("Ace beat trump Ober");
+   }
+  }
+ }
  public static void main(String[] args){
+  testTrumpOber();
   int played=0,redeals=0;
   for(int seed=0;seed<1000;seed++){
    OnlineGame g=new OnlineGame(seed,new boolean[4]);
