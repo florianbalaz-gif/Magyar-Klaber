@@ -33,6 +33,7 @@ final class KlaberLobby {
         stopListener();
     }
     void back() {
+        if (busy) { message("Vorgang läuft noch."); return; }
         close();
         a.menu();
     }
@@ -66,7 +67,7 @@ final class KlaberLobby {
         if (!active || busy) return;
         busy = true;
         db.collection("klaberRooms").whereEqualTo("isPublic", true).limit(30)
-            .get(Source.SERVER).addOnSuccessListener(a, result -> {
+            .get(Source.SERVER).addOnSuccessListener( result -> {
                 if (!active) return;
                 List<String> options = new ArrayList<>();
                 for (DocumentSnapshot doc : result.getDocuments()) {
@@ -77,7 +78,7 @@ final class KlaberLobby {
                 busy = false;
                 if (options.isEmpty()) create(true);
                 else { Collections.shuffle(options); join(options.get(0)); }
-            }).addOnFailureListener(a, e -> fail("Tischsuche fehlgeschlagen. Verbindung und Firestore prüfen."));
+            }).addOnFailureListener( e -> fail("Tischsuche fehlgeschlagen. Verbindung und Firestore prüfen."));
     }
     private void create(boolean isPublic) {
         if (!active || busy) return;
@@ -87,10 +88,10 @@ final class KlaberLobby {
         data.put("isPublic", isPublic);
         data.put("players", Collections.singletonList(uid));
         data.put("createdAt", FieldValue.serverTimestamp());
-        room.set(data).addOnSuccessListener(a, v -> {
+        room.set(data).addOnSuccessListener( v -> {
             save(room.getId());
             if (active) watch(room.getId());
-        }).addOnFailureListener(a, e -> fail("Tisch konnte nicht erstellt werden. Firestore prüfen."));
+        }).addOnFailureListener( e -> fail("Tisch konnte nicht erstellt werden. Firestore prüfen."));
     }
     private void join(String id) {
         if (!active || busy) return;
@@ -105,10 +106,10 @@ final class KlaberLobby {
             seats.add(uid);
             tx.update(room, "players", seats);
             return null;
-        }).addOnSuccessListener(a, v -> {
+        }).addOnSuccessListener( v -> {
             save(id);
             if (active) watch(id);
-        }).addOnFailureListener(a, e -> fail("Beitritt fehlgeschlagen. Tisch voll, nicht gefunden oder keine Verbindung."));
+        }).addOnFailureListener( e -> fail("Beitritt fehlgeschlagen. Tisch voll, nicht gefunden oder keine Verbindung."));
     }
     private void save(String id) { prefs.edit().putString(uid, id).apply(); }
     private void forget() { prefs.edit().remove(uid).apply(); }
@@ -120,7 +121,7 @@ final class KlaberLobby {
         a.base();
         a.label("Tisch wird geladen …");
         a.button("Zurück", this::back);
-        listener = ref(id).addSnapshotListener(a, (snap, error) -> {
+        listener = ref(id).addSnapshotListener((snap, error) -> {
             if (!active || !id.equals(roomId)) return;
             if (error != null) { message("Tisch nicht erreichbar."); a.base(); a.label("Verbindung zum Tisch fehlgeschlagen"); a.button("Erneut versuchen", () -> watch(id)); a.button("Zurück", this::back); return; }
             if (snap == null) return;
@@ -159,10 +160,10 @@ final class KlaberLobby {
             if (seats.isEmpty()) tx.delete(room);
             else tx.update(room, "players", seats);
             return null;
-        }).addOnSuccessListener(a, v -> {
+        }).addOnSuccessListener( v -> {
             forget();
             if (active) home();
-        }).addOnFailureListener(a, e -> fail("Tisch konnte nicht verlassen werden. Bitte erneut versuchen."));
+        }).addOnFailureListener( e -> fail("Tisch konnte nicht verlassen werden. Bitte erneut versuchen."));
     }
     private static List<String> players(DocumentSnapshot snap) {
         List<String> out = new ArrayList<>();
