@@ -3,6 +3,16 @@ import java.util.*;
 import de.balaz.klaber.KlaberRules.*;
 public class OnlineGameTest {
  static Card card(Suit s,Rank r){return new Card(s,r);}
+ static void testNormalRank(){
+  Rank[] order={Rank.SEVEN,Rank.EIGHT,Rank.NINE,Rank.TEN,Rank.UNDER,Rank.OBER,Rank.KING,Rank.ACE};
+  for(Suit suit:Suit.values())for(Suit trump:Suit.values())if(suit!=trump){
+   for(int i=1;i<order.length;i++){
+    Card lower=card(suit,order[i-1]),higher=card(suit,order[i]);
+    if(KlaberRules.strength(higher,suit,trump)<=KlaberRules.strength(lower,suit,trump))
+     throw new AssertionError("Normal rank order");
+   }
+  }
+ }
  static void testTrumpOber(){
   for(Suit trump:Suit.values()){
    Card ober=card(trump,Rank.OBER),ace=card(trump,Rank.ACE);
@@ -19,6 +29,7 @@ public class OnlineGameTest {
   }
  }
  public static void main(String[] args){
+  testNormalRank();
   testTrumpOber();
   int played=0,redeals=0;
   for(int seed=0;seed<1000;seed++){
