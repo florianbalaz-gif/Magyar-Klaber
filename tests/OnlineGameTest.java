@@ -13,6 +13,14 @@ public class OnlineGameTest {
    }
   }
  }
+ static void testCardPoints(){
+  int[] normal={0,0,0,10,2,3,4,11};
+  for(Suit suit:Suit.values())for(Suit trump:Suit.values())for(Rank rank:Rank.values()){
+   int expected=suit==trump&&rank==Rank.OBER?20:suit==trump&&rank==Rank.NINE?14:normal[rank.ordinal()];
+   if(KlaberRules.cardPoints(card(suit,rank),trump)!=expected)
+    throw new AssertionError("Card points: "+suit+" "+rank+" trump "+trump);
+  }
+ }
  static void testTrumpOber(){
   for(Suit trump:Suit.values()){
    Card ober=card(trump,Rank.OBER),ace=card(trump,Rank.ACE);
@@ -29,6 +37,7 @@ public class OnlineGameTest {
   }
  }
  public static void main(String[] args){
+  testCardPoints();
   testNormalRank();
   testTrumpOber();
   int played=0,redeals=0;
