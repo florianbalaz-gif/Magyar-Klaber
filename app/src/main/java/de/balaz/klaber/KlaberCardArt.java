@@ -15,6 +15,7 @@ final class KlaberCardArt {
  static void draw(Canvas c,RectF r,Card card,boolean enabled){
   Paint p=new Paint(3);float w=r.width(),h=r.height(),rad=w*.07f;
   p.setColor(0x66000000);c.drawRoundRect(new RectF(r.left+2,r.top+3,r.right+2,r.bottom+3),rad,rad,p);
+  p.setColor(0xffffffff); // Reset shadow alpha before painting the paper.
   p.setShader(new LinearGradient(r.left,r.top,r.right,r.bottom,0xfffff9e8,0xffe6d3aa,Shader.TileMode.CLAMP));c.drawRoundRect(r,rad,rad,p);p.setShader(null);
   p.setColor(0xff9f783b);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,w*.018f));c.drawRoundRect(r,rad,rad,p);
   RectF frame=new RectF(r.left+w*.065f,r.top+h*.035f,r.right-w*.065f,r.bottom-h*.035f);
