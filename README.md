@@ -25,3 +25,6 @@ Alle Push-Builds und manuell gestarteten Builds verwenden die stabile Signatur, 
 
 ## Online-Lobby (V1.3)
 In Firebase Authentication Google-Anmeldung aktivieren, Cloud Firestore im Native-Modus anlegen und die Regeln aus `firestore.rules` veröffentlichen (z. B. `firebase deploy --only firestore:rules --project balaz-klaber` nach Anmeldung mit berechtigtem Konto). Die Regeln vor Produktionsbetrieb im Emulator prüfen. Die Lobby enthält nur Sitzplatz-UIDs, Sichtbarkeit und Erstellungszeit; keine E-Mails und keine Karten. Private Tische sind nicht öffentlich aufgelistet, aber über ihren zufälligen Einladungscode für angemeldete Nutzer zugänglich. Die Suche wählt zufällig unter bis zu 30 öffentlichen Tischen mit freien Plätzen. Sitzplätze bleiben beim Verlassen des Bildschirms oder App-Abbruch erhalten; zum Freigeben ausdrücklich „Tisch verlassen“ nutzen. Automatische Bereinigung, KI-Ersatzspieler, feste Teams im Spiel und synchronisierte Spielzüge sind noch nicht implementiert.
+
+## Signierten Build prüfen
+Nach dem Hinterlegen beider Actions-Secrets einen neuen Build starten. Unter Actions muss das Artefakt `Magyar-Klaber-signed` erscheinen. `Magyar-Klaber-prototype` ist ein Debug-Build. Bei einer SHA-1-Abweichung bricht der signierte Build ab.
