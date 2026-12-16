@@ -1,29 +1,89 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    function signed() { return request.auth != null; }
-    match /klaberRooms/{room} {
-      // Private rooms are unlisted; access uses a high-entropy invite ID.
-      allow get: if signed();
-      allow list: if signed() && resource.data.isPublic == true;
-      allow create: if signed()
-        && request.resource.data.keys().hasOnly(['isPublic','players','createdAt'])
-        && request.resource.data.isPublic is bool
-        && request.resource.data.players == [request.auth.uid]
-        && request.resource.data.createdAt == request.time;
-      allow update: if signed()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
-        && request.resource.data.players is list
-        && (
-          (!(request.auth.uid in resource.data.players)
-           && resource.data.players.size() < 4
-           && request.resource.data.players == resource.data.players + [request.auth.uid])
-          ||
-          (request.auth.uid in resource.data.players
-           && resource.data.players.size() > 1
-           && request.resource.data.players == resource.data.players.removeAll([request.auth.uid]))
-        );
-      allow delete: if signed() && resource.data.players == [request.auth.uid];
-    }
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null; }
+  function me() { return request.auth.uid; }
+  function table(id) { return get(/databases/$(database)/documents/klaberTables/$(id)).data; }
+  function owner(id) { return signed() && table(id).owner == me(); }
+  function member(id) { return signed() && me() in table(id).players; }
+  match /klaberProfiles/{uid} {
+   allow read: if signed();
+   allow create, update: if signed() && me() == uid
+    && request.resource.data.keys().hasOnly(['name','nameLower','photo','lastSeen'])
+    && request.resource.data.name is string && request.resource.data.name.size() >= 2
+    && request.resource.data.name.size() <= 24
+    && request.resource.data.nameLower is string && request.resource.data.nameLower.size() <= 48
+    && request.resource.data.photo is string && request.resource.data.photo.size() <= 200000
+    && request.resource.data.lastSeen == request.time;
   }
+  match /klaberFriendships/{pair} {
+   allow get: if signed() && (!exists(/databases/$(database)/documents/klaberFriendships/$(pair)) || me() in resource.data.members);
+   allow list: if signed() && me() in resource.data.members;
+   allow create: if signed()
+    && request.resource.data.keys().hasOnly(['from','to','members','status'])
+    && request.resource.data.from == me()
+    && request.resource.data.to is string && request.resource.data.to != me()
+    && request.resource.data.members == [me(),request.resource.data.to]
+    && (pair == me() + '_' + request.resource.data.to || pair == request.resource.data.to + '_' + me())
+    && request.resource.data.status == 'pending'
+    && exists(/databases/$(database)/documents/klaberProfiles/$(request.resource.data.to));
+   allow update: if signed() && resource.data.to == me() && resource.data.status == 'pending'
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+    && request.resource.data.status in ['accepted','declined'];
+  }
+  match /klaberInvites/{id} {
+   allow read: if signed() && (resource.data.to == me() || resource.data.from == me());
+   allow create: if signed() && request.resource.data.keys().hasOnly(['from','to','table','createdAt'])
+    && request.resource.data.from == me() && request.resource.data.to is string
+    && request.resource.data.createdAt == request.time && owner(request.resource.data.table);
+  }
+  match /klaberTables/{id} {
+   allow get: if signed();
+   allow list: if signed() && resource.data.public == true;
+   allow create: if signed() && request.resource.data.keys().hasOnly(['owner','players','public','status','createdAt'])
+    && request.resource.data.owner == me() && request.resource.data.players == [me()]
+    && request.resource.data.public is bool && request.resource.data.status == 'waiting'
+    && request.resource.data.createdAt == request.time;
+   allow update: if signed() && (
+    (resource.data.status == 'waiting' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+     && request.resource.data.players is list && (
+      (!(me() in resource.data.players) && resource.data.players.size() < 4
+       && request.resource.data.players == resource.data.players + [me()])
+      || (me() in resource.data.players && me() != resource.data.owner
+       && request.resource.data.players == resource.data.players.removeAll([me()]))
+     ))
+    || (resource.data.owner == me() && resource.data.status == 'waiting'
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+     && request.resource.data.status == 'playing')
+   );
+   allow delete: if signed() && resource.data.owner == me();
+   match /private/{doc} { allow read, write: if owner(id); }
+   match /views/{uid} {
+    allow read: if signed() && (me() == uid || owner(id));
+    allow write: if owner(id);
+   }
+   match /commands/{uid} {
+    allow read: if signed() && (me() == uid || owner(id));
+    allow create: if member(id) && me() == uid && table(id).status == 'playing'
+     && request.resource.data.keys().hasOnly(['kind','value'])
+     && request.resource.data.kind in ['B','D','E','K','P']
+     && request.resource.data.value is int && request.resource.data.value >= 0 && request.resource.data.value <= 31;
+    allow delete: if owner(id);
+   }
+  }
+  // Existing V1 lobby
+  match /klaberRooms/{room} {
+   allow get: if signed();
+   allow list: if signed() && resource.data.isPublic == true;
+   allow create: if signed() && request.resource.data.keys().hasOnly(['isPublic','players','createdAt'])
+    && request.resource.data.isPublic is bool && request.resource.data.players == [me()]
+    && request.resource.data.createdAt == request.time;
+   allow update: if signed() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+    && request.resource.data.players is list && (
+     (!(me() in resource.data.players) && resource.data.players.size() < 4 && request.resource.data.players == resource.data.players + [me()])
+     || (me() in resource.data.players && resource.data.players.size() > 1 && request.resource.data.players == resource.data.players.removeAll([me()]))
+    );
+   allow delete: if signed() && resource.data.players == [me()];
+  }
+ }
 }

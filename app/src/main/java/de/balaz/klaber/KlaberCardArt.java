@@ -3,6 +3,13 @@ import android.graphics.*;
 import de.balaz.klaber.KlaberRules.*;
 
 final class KlaberCardArt {
+ private static android.graphics.Bitmap[] courts;
+ static void init(android.content.Context ctx){
+  if(courts!=null)return;
+  int[] ids={R.drawable.court_0,R.drawable.court_1,R.drawable.court_2,R.drawable.court_3};
+  courts=new android.graphics.Bitmap[4];
+  for(int i=0;i<4;i++)courts[i]=android.graphics.BitmapFactory.decodeResource(ctx.getResources(),ids[i]);
+ }
  private static final String[] RANK={"7","8","9","10","U","O","K","A"};
  private static final int[] INK={0xff754327,0xff216348,0xff956019,0xffa52c3b};
  static void draw(Canvas c,RectF r,Card card,boolean enabled){
@@ -13,9 +20,14 @@ final class KlaberCardArt {
   RectF frame=new RectF(r.left+w*.065f,r.top+h*.035f,r.right-w*.065f,r.bottom-h*.035f);
   p.setStrokeWidth(w*.012f);c.drawRoundRect(frame,rad*.6f,rad*.6f,p);p.setStyle(Paint.Style.FILL);
   int color=INK[card.suit.ordinal()],rank=card.rank.ordinal();
-  if(rank>=4 && rank<=6){
-   RectF art=new RectF(r.left+w*.21f,r.top+h*.14f,r.right-w*.21f,r.bottom-h*.14f);
-   KlaberCourtArt.draw(c,art,card);
+  if(rank>=4 && rank<=6 && courts!=null && courts[card.suit.ordinal()]!=null){
+   c.save();Path clip=new Path();clip.addRoundRect(r,rad,rad,Path.Direction.CW);c.clipPath(clip);
+   p.setColor(0xffffffff);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
+   c.drawBitmap(courts[card.suit.ordinal()],null,r,p);
+   p.setColor(0xffffedc9);
+   c.drawRect(r.left,r.top,r.left+w*.24f,r.top+h*.26f,p);
+   c.drawRect(r.right-w*.24f,r.bottom-h*.26f,r.right,r.bottom,p);
+   c.restore();
   }else if(rank==7){
    symbol(c,p,card.suit,r.centerX(),r.centerY(),w*.29f,color);
   }else{
@@ -23,13 +35,13 @@ final class KlaberCardArt {
    int rows=count<=8?4:5;
    for(int row=0;row<rows;row++){
     float y=r.top+h*(.22f+.56f*row/(rows-1));
-    float size=w*(rows==5?.12f:.14f);
-    if(!(count%2==1 && row==rows-1)) symbol(c,p,card.suit,r.left+w*.33f,y,size,color);
-    if(!(count%2==1 && row==rows-1)) symbol(c,p,card.suit,r.left+w*.67f,y,size,color);
+    float size=w*(rows==5?.11f:.135f);
+    if(!(count%2==1 && row==rows-1)){
+     symbol(c,p,card.suit,r.left+w*.33f,y,size,color);
+     symbol(c,p,card.suit,r.left+w*.67f,y,size,color);
+    }
    }
-   if(count==7 || count==9){ // Remove the last right pip visually by using a single middle pip instead.
-    symbol(c,p,card.suit,r.centerX(),r.top+h*.5f,w*.105f,color);
-   }
+   if(count%2==1)symbol(c,p,card.suit,r.centerX(),r.top+h*.5f,w*.105f,color);
   }
   p.setColor(color);p.setTypeface(Typeface.create("serif",Typeface.BOLD));p.setTextSize(w*.23f);p.setTextAlign(Paint.Align.LEFT);
   c.drawText(RANK[rank],r.left+w*.08f,r.top+h*.17f,p);
@@ -56,3 +68,4 @@ final class KlaberCardArt {
         c.restore();
     }
 }
+

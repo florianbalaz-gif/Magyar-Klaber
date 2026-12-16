@@ -1,30 +1,43 @@
 # Magyar Kláber
 
-Eigenständige Android-App für ungarisches Kláber.
+Android-Spiel für vier Plätze mit ungarischem Blatt, zwei Teams und drei KI-Gegnern im lokalen Spiel.
 
-## V1 – geplanter Umfang
-- Vier Spieler, zwei Teams, ungarisches Blatt (Eichel, Blatt, Herz, Schellen).
-- Reizen, Trumpf, Terz, Quart, Quint, Sixt, Bella während des Spiels (König und Ober der Trumpffarbe).
-- Offline mit drei lokalen KI-Spielern; Online-Lobby, private Einladungen und optionale KI-Ersatzspieler.
-- Google-Anmeldung, Firebase Spark ohne Abrechnung.
-- Premium-Spieltisch, optionale lizenzierte oder originale instrumentale Musik.
-- APK-Verteilung über GitHub Releases, stabile APK-Signatur und Updateprüfung ohne Play Store.
+## Version 1.8
 
-## Status
-Android-Offline-Prototyp und Google-Anmeldecode vorhanden. Online-Lobby mit zufälliger Tischsuche und privaten Einladungscodes implementiert; Online-Kartenspiel und vollständige Spieltests stehen aus. Die signierte APK und die Google-Anmeldung sind erst nach erfolgreichem Build und Gerätetest bestätigt.
+- Spielerprofil mit Name und Foto aus Galerie oder Kamera.
+- Freundessuche, Anfragen, Freundesliste, Online-Anzeige und Einladungen.
+- Öffentliche und private Tische, Einladungscode und WhatsApp-Teilen.
+- Synchronisiertes Spiel mit Reizen, Meldungen, Bella, Kontra und verdeckten Spieleransichten.
+- Neue Kartenillustrationen, App-Symbol und instrumentale Geigenmusik mit Lautstärkeregler.
 
-## Firebase und stabile APK-Signatur
-Unter Settings → Secrets and variables → Actions zwei Repository-Secrets setzen:
+## Online-Betrieb
 
-- `GOOGLE_SERVICES_JSON`: aktualisierte Firebase Android-Konfigurationsdatei.
-- `KLABER_SIGNING_JSON`: privates JSON-Paket mit Base64-PKCS12-Keystore, Store-Passwort, Alias und Key-Passwort.
+Google-Anmeldung und Cloud Firestore müssen im bestehenden Firebase-Projekt aktiviert sein. Die Android-Konfiguration wird über `GOOGLE_SERVICES_JSON` in GitHub Actions eingebunden. Die Signatur verwendet weiterhin `KLABER_SIGNING_JSON`.
 
-Den privaten Schlüssel und das JSON-Paket niemals ins Repository einchecken. Ein geschütztes Offline-Backup aufbewahren. In Firebase den SHA-1 und SHA-256 des dauerhaften Schlüssels hinzufügen, Google-Anmeldung aktivieren und die Konfiguration erneut herunterladen. Da frühere Debug-APKs andere Signaturen haben, ist vor der ersten Installation der stabil signierten APK eine Deinstallation erforderlich (lokale Daten gehen verloren).
+Die Spielleitung läuft auf dem Gerät des Tischleiters. Dieses muss die Online-Tischansicht geöffnet und eine Internetverbindung behalten. Bei einer Unterbrechung kann der Tischleiter den gespeicherten Tisch erneut öffnen. Der Tischleiter kann technisch alle Karten sehen und den Spielstand verändern. Für einen gegen manipulierte Clients geschützten Wettbewerbsbetrieb wäre ein eigener vertrauenswürdiger Server erforderlich.
 
-Alle Push-Builds und manuell gestarteten Builds verwenden die stabile Signatur, sobald das Secret eingerichtet ist. Der Build prüft den SHA-1 gegen den Firebase Android OAuth-Client und stellt nur bei Übereinstimmung die signierte APK bereit. Ohne Signatur-Secret wird nur der Debug-Prototyp gebaut. Die Veröffentlichung als GitHub Release erfolgt separat.
+### Firebase einrichten
 
-## Online-Lobby (V1.3)
-In Firebase Authentication Google-Anmeldung aktivieren, Cloud Firestore im Native-Modus anlegen und die Regeln aus `firestore.rules` veröffentlichen (z. B. `firebase deploy --only firestore:rules --project balaz-klaber` nach Anmeldung mit berechtigtem Konto). Die Regeln vor Produktionsbetrieb im Emulator prüfen. Die Lobby enthält nur Sitzplatz-UIDs, Sichtbarkeit und Erstellungszeit; keine E-Mails und keine Karten. Private Tische sind nicht öffentlich aufgelistet, aber über ihren zufälligen Einladungscode für angemeldete Nutzer zugänglich. Die Suche wählt zufällig unter bis zu 30 öffentlichen Tischen mit freien Plätzen. Sitzplätze bleiben beim Verlassen des Bildschirms oder App-Abbruch erhalten; zum Freigeben ausdrücklich „Tisch verlassen“ nutzen. Automatische Bereinigung, KI-Ersatzspieler, feste Teams im Spiel und synchronisierte Spielzüge sind noch nicht implementiert.
+Die neuen Regeln und die Einladungsseite müssen einmal im zugehörigen Firebase-Projekt veröffentlicht werden. Mit einem berechtigten Firebase-Konto im Projektordner ausführen:
 
-## Signierten Build prüfen
-Nach dem Hinterlegen beider Actions-Secrets einen neuen Build starten. Unter Actions muss das Artefakt `Magyar-Klaber-signed` erscheinen. `Magyar-Klaber-prototype` ist ein Debug-Build. Bei einer SHA-1-Abweichung bricht der signierte Build ab.
+```sh
+firebase deploy --only firestore:rules,hosting --project PROJEKT_ID
+```
+
+PROJEKT_ID entspricht dem Projekt in der Android-Datei google-services.json. Die Einladungslinks verwenden https://PROJEKT_ID.web.app/invite?table=CODE. Ohne Hosting-Veröffentlichung kann der Code weiterhin manuell eingegeben werden. Es werden keine privaten Schlüssel im Repository benötigt.
+
+Die bisherigen Firebase-Spark-Grenzen gelten weiterhin. Die App verwendet keine Cloud Functions. Die dauerhafte Verfügbarkeit hängt von Firebase und dem Gerät des Tischleiters ab.
+
+## Prüfen
+
+GitHub Actions baut die APK und führt die lokalen Spielsimulationen aus. Signierte Builds benötigen die beiden oben genannten Secrets. Ein Geräte- und Mehrspieler-Test mit einem veröffentlichten Firebase-Projekt bleibt erforderlich.
+
+Die Spielsimulation lässt sich mit Java 17 ausführen:
+
+```sh
+mkdir -p /tmp/klaber-test
+src=app/src/main/java/de/balaz/klaber
+javac -d /tmp/klaber-test "$src"/Klaber{Rules,Deal,Bidding,Trick,Melds,Kontra,AI}.java "$src"/OnlineGame.java tests/OnlineGameTest.java
+java -cp /tmp/klaber-test de.balaz.klaber.OnlineGameTest
+```
+

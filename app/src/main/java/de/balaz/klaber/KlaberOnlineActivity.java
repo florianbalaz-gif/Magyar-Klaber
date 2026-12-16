@@ -1,0 +1,381 @@
+package de.balaz.klaber;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.view.*;
+import android.widget.*;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.firestore.*;
+import java.util.*;
+import de.balaz.klaber.KlaberRules.*;
+
+public class KlaberOnlineActivity extends Activity {
+ KlaberMusic music;
+ FirebaseFirestore db; KlaberAuth auth; String uid,roomId,page="",pendingInvite;
+ LinearLayout column; ListenerRegistration roomListener,viewListener,requestsListener;
+ DocumentSnapshot room; Map<String,Object> view; boolean host,processing,sendBusy;
+ final Map<String,Map<String,Object>> profiles=new HashMap<>();
+ final int cream=0xfff4dfae,green=0xff103c32;
+ @Override public void onCreate(Bundle b){super.onCreate(b);KlaberCardArt.init(this);music=new KlaberMusic(this);
+  auth=new KlaberAuth(this);
+  Uri uri=getIntent().getData();
+  if(uri!=null)pendingInvite=uri.getQueryParameter("table");
+  if(b!=null){roomId=b.getString("room");pendingInvite=b.getString("invite");}
+  if(auth.user()==null){init();title("Google-Anmeldung");btn("Mit Google anmelden",()->auth.login(this::ready));return;}
+  ready();
+ }
+ void ready(){
+  uid=auth.user().getUid();db=FirebaseFirestore.getInstance();pulse();
+  if(roomId!=null){watch(roomId);return;}
+  if(pendingInvite!=null){String id=pendingInvite;pendingInvite=null;join(id);return;}
+  if(getIntent().getBooleanExtra("profile",false)){profile();return;}
+  db.collection("klaberProfiles").document(uid).get().addOnSuccessListener(s->{if(!s.exists())profile();else home();}).addOnFailureListener(e->error(e));
+ }
+ @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("room",roomId);b.putString("invite",pendingInvite);}
+ final android.os.Handler presence=new android.os.Handler(android.os.Looper.getMainLooper());
+ final Runnable heartbeat=new Runnable(){public void run(){if(db!=null&&uid!=null&&!isFinishing()){
+  db.collection("klaberProfiles").document(uid).update("lastSeen",FieldValue.serverTimestamp());
+  presence.postDelayed(this,45000);
+ }}};
+ void pulse(){presence.removeCallbacks(heartbeat);presence.post(heartbeat);}
+ void init(){
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(green);
+  column=new LinearLayout(this);column.setOrientation(1);column.setPadding(24,28,24,28);scroll.addView(column);setContentView(scroll);
+ }
+ void title(String s){TextView t=new TextView(this);t.setText(s);t.setTextSize(23);t.setTextColor(cream);t.setGravity(17);t.setPadding(0,12,0,12);column.addView(t);}
+ void line(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(cream);t.setTextSize(16);t.setGravity(17);t.setPadding(4,8,4,8);column.addView(t);}
+ void btn(String s,Runnable r){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(cream);
+  GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff275b48,green});g.setCornerRadius(20);g.setStroke(2,0xffb89961);b.setBackground(g);
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,6,0,6);column.addView(b,lp);b.setOnClickListener(v->r.run());}
+ EditText input(String hint){EditText e=new EditText(this);e.setSingleLine();e.setTextColor(cream);e.setHintTextColor(0xffb5c8bf);e.setHint(hint);column.addView(e);return e;}
+ void error(Exception e){if(!isFinishing())Toast.makeText(this,e.getMessage()==null?"Verbindung fehlgeschlagen":e.getMessage(),Toast.LENGTH_LONG).show();}
+ void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ DocumentReference table(String id){return db.collection("klaberTables").document(id);}
+ void home(){detach();roomId=null;page="home";init();title("MAGYAR KLÁBER · ONLINE");
+  btn("Mein Profil",this::profile);btn("Freunde suchen und verwalten",this::friends);btn("Einladungen prüfen",this::invites);
+  btn("Zufälligen Tisch finden",this::randomTable);btn("Privaten Tisch erstellen",()->create(false));
+  EditText code=input("Einladungscode");btn("Einladung beitreten",()->join(code.getText().toString().trim()));
+  String saved=getSharedPreferences("online",0).getString(uid,null);
+  if(saved!=null)btn("Gespeicherten Tisch öffnen",()->watch(saved));
+  btn("Schließen",this::finish);
+ }
+ String myPhoto="";
+ String myName="";
+ ImageView profileImage;
+ void profile(){
+  page="profile";init();title("Mein Spielerprofil");profileImage=new ImageView(this);profileImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(160,160);ip.gravity=17;column.addView(profileImage,ip);
+  EditText name=input("Spielername");myName=auth.user().getDisplayName()==null?"Spieler":auth.user().getDisplayName();myPhoto="";
+  db.collection("klaberProfiles").document(uid).get().addOnSuccessListener(s->{if(!page.equals("profile"))return;
+   if(s.exists()){myName=s.getString("name");myPhoto=s.getString("photo");}name.setText(myName);photo(profileImage,myPhoto);
+  }).addOnFailureListener(this::error);
+  btn("Foto aus Galerie",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),11));
+  btn("Kamera",()->{try{startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE),12);}catch(Exception e){error(e);}});
+  btn("Foto entfernen",()->{myPhoto="";photo(profileImage,"");});
+  btn("Profil speichern",()->{
+   String n=name.getText().toString().trim();if(n.length()<2||n.length()>24){msg("Name muss 2 bis 24 Zeichen haben.");return;}
+   Map<String,Object> data=new HashMap<>();data.put("name",n);data.put("nameLower",n.toLowerCase(Locale.ROOT));data.put("photo",myPhoto==null?"":myPhoto);data.put("lastSeen",FieldValue.serverTimestamp());
+   db.collection("klaberProfiles").document(uid).set(data).addOnSuccessListener(v->{profiles.remove(uid);msg("Profil gespeichert");home();}).addOnFailureListener(this::error);
+  });
+  btn("Zurück",this::home);
+ }
+ static Bitmap decode(String b64){try{if(b64==null||b64.isEmpty())return null;byte[] b=android.util.Base64.decode(b64,0);return BitmapFactory.decodeByteArray(b,0,b.length);}catch(Exception e){return null;}}
+ void photo(ImageView v,String b64){Bitmap b=decode(b64);if(b!=null)v.setImageBitmap(b);else v.setImageResource(R.drawable.klaber_icon);
+  GradientDrawable bg=new GradientDrawable();bg.setShape(GradientDrawable.OVAL);bg.setColor(green);bg.setStroke(3,0xffb89961);v.setBackground(bg);v.setClipToOutline(true);
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
+  if(result!=RESULT_OK||data==null||!page.equals("profile"))return;
+  try{
+   Bitmap b;
+   if(request==11&&data.getData()!=null){
+    BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
+    try(java.io.InputStream in=getContentResolver().openInputStream(data.getData())){BitmapFactory.decodeStream(in,null,o);}
+    o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>1024)o.inSampleSize*=2;o.inJustDecodeBounds=false;
+    try(java.io.InputStream in=getContentResolver().openInputStream(data.getData())){b=BitmapFactory.decodeStream(in,null,o);}
+   }else if(request==12&&data.getExtras()!=null)b=(Bitmap)data.getExtras().get("data");else return;
+   if(b==null)return;int size=Math.min(b.getWidth(),b.getHeight());Bitmap crop=Bitmap.createBitmap(b,(b.getWidth()-size)/2,(b.getHeight()-size)/2,size,size);
+   Bitmap small=Bitmap.createScaledBitmap(crop,256,256,true);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();small.compress(Bitmap.CompressFormat.JPEG,80,out);
+   myPhoto=android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);photo(profileImage,myPhoto);
+  }catch(Exception e){error(e);}
+ }
+ void friends(){
+  page="friends";init();title("Freunde");EditText search=input("Spielername suchen");
+  btn("Suchen",()->{
+   String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);if(q.length()<2){msg("Mindestens 2 Zeichen eingeben.");return;}
+   db.collection("klaberProfiles").orderBy("nameLower").startAt(q).endAt(q+"\uf8ff").limit(20).get().addOnSuccessListener(s->{
+    if(!page.equals("friends"))return;for(DocumentSnapshot d:s.getDocuments()){if(d.getId().equals(uid))continue;
+     LinearLayout row=new LinearLayout(this);row.setGravity(17);column.addView(row);
+     ImageView img=new ImageView(this);photo(img,d.getString("photo"));row.addView(img,80,80);
+     TextView label=new TextView(this);label.setTextColor(cream);label.setText("  "+d.getString("name"));row.addView(label);
+     btn("Freundschaft anfragen",()->friendRequest(d.getId()));}
+    if(s.isEmpty())line("Keine Treffer");
+   }).addOnFailureListener(this::error);
+  });
+  btn("Anfragen und Freunde anzeigen",this::friendList);btn("Zurück",this::home);
+ }
+ void friendRequest(String other){
+  String key=uid.compareTo(other)<0?uid+"_"+other:other+"_"+uid;
+  DocumentReference ref=db.collection("klaberFriendships").document(key);
+  Map<String,Object> m=new HashMap<>();m.put("from",uid);m.put("to",other);m.put("members",Arrays.asList(uid,other));m.put("status","pending");
+  ref.get().addOnSuccessListener(s->{if(s.exists()){msg("Anfrage oder Freundschaft besteht bereits.");return;}ref.set(m).addOnSuccessListener(v->msg("Anfrage gesendet")).addOnFailureListener(this::error);}).addOnFailureListener(this::error);
+ }
+ void friendList(){page="friendlist";init();title("Freundesliste");
+  db.collection("klaberFriendships").whereArrayContains("members",uid).get().addOnSuccessListener(s->{
+   if(!page.equals("friendlist"))return;
+   for(DocumentSnapshot d:s.getDocuments()){
+    String from=d.getString("from"),to=d.getString("to"),other=uid.equals(from)?to:from,status=d.getString("status");
+    if("declined".equals(status))continue;
+    LinearLayout row=new LinearLayout(this);row.setGravity(17);column.addView(row);
+    ImageView img=new ImageView(this);row.addView(img,80,80);TextView text=new TextView(this);text.setTextColor(cream);text.setText("  Spieler");row.addView(text);
+    db.collection("klaberProfiles").document(other).get().addOnSuccessListener(p->{com.google.firebase.Timestamp seen=p.getTimestamp("lastSeen");
+     boolean online=seen!=null&&System.currentTimeMillis()-seen.toDate().getTime()<120000;
+     text.setText("  "+p.getString("name")+(online?" · Online":" · Offline"));photo(img,p.getString("photo"));});
+    if("pending".equals(status)&&uid.equals(to)){
+     btn("Annehmen",()->d.getReference().update("status","accepted").addOnSuccessListener(v->friendList()).addOnFailureListener(this::error));
+     btn("Ablehnen",()->d.getReference().update("status","declined").addOnSuccessListener(v->friendList()).addOnFailureListener(this::error));
+    }
+    else if("pending".equals(status))line("Anfrage ausstehend");
+    else if("accepted".equals(status))btn("Zum privaten Tisch einladen",()->create(false,other));
+   }
+   if(s.isEmpty())line("Noch keine Freunde.");
+  }).addOnFailureListener(this::error);
+  btn("Zurück",this::friends);
+ }
+ void create(boolean pub){create(pub,null);}
+ void create(boolean pub,String invite){
+  DocumentReference ref=db.collection("klaberTables").document();
+  Map<String,Object> m=new HashMap<>();m.put("owner",uid);m.put("players",Collections.singletonList(uid));m.put("public",pub);m.put("status","waiting");m.put("createdAt",FieldValue.serverTimestamp());
+  ref.set(m).addOnSuccessListener(v->{watch(ref.getId());if(invite!=null)share(ref.getId(),invite);}).addOnFailureListener(this::error);
+ }
+ void randomTable(){
+  db.collection("klaberTables").whereEqualTo("public",true).limit(30).get(Source.SERVER).addOnSuccessListener(s->{
+   List<String> options=new ArrayList<>();for(DocumentSnapshot d:s.getDocuments()){
+    List<String> seats=d.get("players") instanceof List?(List<String>)d.get("players"):Collections.emptyList();
+    if(seats.contains(uid)){watch(d.getId());return;}
+    if("waiting".equals(d.getString("status"))&&seats.size()<4)options.add(d.getId());
+   }if(options.isEmpty())create(true);else join(options.get(new Random().nextInt(options.size())));
+  }).addOnFailureListener(this::error);
+ }
+ void join(String id){
+  if(id==null||!id.matches("[A-Za-z0-9]{20}")){msg("Ungültiger Einladungscode.");return;}
+  DocumentReference ref=table(id);
+  db.runTransaction(tx->{DocumentSnapshot s=tx.get(ref);if(!s.exists())throw new IllegalStateException("Tisch nicht gefunden");
+   List<String> seats=new ArrayList<>((List<String>)s.get("players"));
+   if(seats.contains(uid))return null;
+   if(!"waiting".equals(s.getString("status"))||seats.size()>=4)throw new IllegalStateException("Tisch voll oder gestartet");
+   seats.add(uid);tx.update(ref,"players",seats);return null;
+  }).addOnSuccessListener(v->watch(id)).addOnFailureListener(this::error);
+ }
+ void invites(){
+  page="invites";init();title("Einladungen");
+  db.collection("klaberInvites").whereEqualTo("to",uid).get().addOnSuccessListener(s->{
+   if(!page.equals("invites"))return;
+   for(DocumentSnapshot d:s.getDocuments()){
+    line("Einladung zum privaten Tisch");btn("Beitreten",()->join(d.getString("table")));
+   }
+   if(s.isEmpty())line("Keine Einladungen vorhanden.");
+  }).addOnFailureListener(this::error);
+  btn("Zurück",this::home);
+ }
+ void share(String id,String recipient){
+  if(recipient!=null){
+   Map<String,Object> m=new HashMap<>();m.put("from",uid);m.put("to",recipient);m.put("table",id);m.put("createdAt",FieldValue.serverTimestamp());
+   db.collection("klaberInvites").add(m).addOnSuccessListener(v->msg("Einladung an Freund gesendet")).addOnFailureListener(this::error);return;
+  }
+  String project=FirebaseApp.getInstance().getOptions().getProjectId();
+  String link="https://"+project+".web.app/invite?table="+id;
+  Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"Komm an meinen Magyar Kláber Tisch! "+link);
+  try{send.setPackage("com.whatsapp");startActivity(send);}catch(ActivityNotFoundException e){send.setPackage(null);startActivity(Intent.createChooser(send,"Einladung teilen"));}
+ }
+ void detach(){
+  if(roomListener!=null){roomListener.remove();roomListener=null;}
+  if(viewListener!=null){viewListener.remove();viewListener=null;}
+  if(requestsListener!=null){requestsListener.remove();requestsListener=null;}
+ }
+ @Override protected void onResume(){super.onResume();
+  android.content.SharedPreferences prefs=getSharedPreferences("MainActivity",0);
+  if(prefs.getBoolean("musicEnabled",true)){music.volume(prefs.getFloat("musicVolume",.35f));music.start();}if(db!=null) pulse();
+ }
+ @Override protected void onPause(){presence.removeCallbacks(heartbeat);if(music!=null)music.stop();super.onPause();}
+ @Override protected void onDestroy(){detach();if(music!=null)music.stop();super.onDestroy();}
+ void watch(String id){
+  detach();roomId=id;page="table";view=null;room=null;sendBusy=false;
+  getSharedPreferences("online",0).edit().putString(uid,id).apply();
+  init();title("Tisch wird geladen …");
+  roomListener=table(id).addSnapshotListener((s,e)->{
+   if(!page.equals("table")||!id.equals(roomId))return;
+   if(e!=null){error(e);return;}if(s==null)return;
+   if(!s.exists()){if(!s.getMetadata().isFromCache()){forget();home();msg("Tisch nicht mehr vorhanden.");}return;}
+   List<String> seats=seats(s);
+   if(!seats.contains(uid)){forget();home();return;}
+   room=s;host=uid.equals(s.getString("owner"));
+   if("playing".equals(s.getString("status"))){
+    if(viewListener==null)viewListener=table(id).collection("views").document(uid).addSnapshotListener((v,err)->{
+     if(err!=null){error(err);return;}if(v!=null&&v.exists()){view=v.getData();sendBusy=false;renderTable();}
+    });
+    if(host&&requestsListener==null)requestsListener=table(id).collection("commands").addSnapshotListener(MetadataChanges.INCLUDE,(q,err)->{
+     if(err!=null){error(err);return;}if(q!=null)for(DocumentSnapshot cmd:q.getDocuments())if(!cmd.getMetadata().hasPendingWrites())process(id,cmd.getId());
+    });
+   }
+   renderTable();
+  });
+ }
+ void forget(){getSharedPreferences("online",0).edit().remove(uid).apply();}
+ static List<String> seats(DocumentSnapshot s){
+  List<String> result=new ArrayList<>();Object raw=s.get("players");
+  if(raw instanceof List)for(Object x:(List<?>)raw)if(x instanceof String)result.add((String)x);return result;
+ }
+ void avatar(LinearLayout row,String player,int seat){
+  LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setGravity(17);
+  row.addView(box,new LinearLayout.LayoutParams(0,-2,1));
+  ImageView img=new ImageView(this);photo(img,"");box.addView(img,70,70);
+  TextView t=new TextView(this);t.setTextColor(cream);t.setGravity(17);t.setTextSize(13);
+  t.setText(player.startsWith("bot:")?"KI "+seat:player.equals(uid)?"Du":"Spieler");box.addView(t);
+  if(player.startsWith("bot:"))return;
+  Map<String,Object> cached=profiles.get(player);
+  if(cached!=null){photo(img,(String)cached.get("photo"));t.setText(player.equals(uid)?"Du":(String)cached.get("name"));return;}
+  db.collection("klaberProfiles").document(player).get().addOnSuccessListener(s->{
+   if(!s.exists())return;profiles.put(player,s.getData());photo(img,s.getString("photo"));
+   t.setText(player.equals(uid)?"Du":s.getString("name"));
+  });
+ }
+ void renderTable(){
+  if(!page.equals("table")||room==null)return;
+  init();boolean playing="playing".equals(room.getString("status"));title(playing?"Magyar Kláber · Spiel":"Spieltisch");
+  List<String> players=seats(room);
+  if(playing&&view!=null&&view.get("seats") instanceof List)players=new ArrayList<>((List<String>)view.get("seats"));
+  LinearLayout row=new LinearLayout(this);column.addView(row);
+  for(int i=0;i<4;i++){if(i<players.size())avatar(row,players.get(i),i+1);else{TextView empty=new TextView(this);empty.setText("Platz "+(i+1)+"\nFrei");empty.setTextColor(cream);empty.setGravity(17);row.addView(empty,new LinearLayout.LayoutParams(0,90,1));}}
+  if(!playing){
+   line(players.size()+" / 4 Spieler · Partner sitzen gegenüber");
+   if(host)line("Der Tischleiter muss während des Spiels in der Online-Ansicht bleiben.");
+   line("Einladungscode: "+roomId);
+   btn("Über WhatsApp einladen",()->share(roomId,null));
+   if(host)btn("Spiel starten · freie Plätze mit KI",()->startGame(roomId));
+   btn("Tisch verlassen",this::leave);
+  }else if(view==null){line("Spielstand wird geladen …");}
+  else{
+   int bidder=num("bidder"),turn=num("turn"),my=players.indexOf(uid);
+   String[] suits={"Eichel","Blatt","Schellen","Herz"};
+   int tr=num("trump"),bid=num("bid");
+   line(tr<0?"Reizen · "+(bid==0?"Noch kein Gebot":suits[bid-1]):"Trumpf: "+suits[tr]);
+   if(bidder>=0)line("Trumpf gereizt von: "+display(players,bidder));
+   line(turn<0?"Runde beendet":"Am Zug: "+display(players,turn));
+   List<Card> tableCards=cards("table");
+   String[] names=new String[4];for(int i=0;i<4;i++)names[i]=display(players,(i+my+4)%4);
+   int relativeLeader=(num("leader")-my+4)%4;
+   column.addView(new KlaberTableView(this,tableCards,relativeLeader,names),new LinearLayout.LayoutParams(-1,320));
+   if(num("winner")>=0)line("Letzter Stich: "+display(players,num("winner")));
+   if(Boolean.TRUE.equals(view.get("ended"))){
+    line("Endstand: "+view.get("scores"));
+    if(host)btn("Neue Runde",()->resetGame(roomId));
+   }else{
+    if(Boolean.TRUE.equals(view.get("bidding"))&&turn==my){
+     for(int i=bid+1;i<=4;i++){final int value=i;btn(i+" · "+suits[i-1],()->send("B",value));}
+     btn("Passen",()->send("B",0));
+    }
+    if(Boolean.TRUE.equals(view.get("canKontra")))btn("Kontra / Gegenruf",()->send("K",0));
+    if(Boolean.TRUE.equals(view.get("canBella")))btn("BELLA!",()->send("E",0));
+    if(Boolean.TRUE.equals(view.get("canMeld")))btn("Terz / Quart / Quint melden",()->send("D",0));
+    List<Card> hand=cards("hand"),legal=cards("legal");
+    if(!hand.isEmpty()){
+     line("Deine Karten · Antippen zum Spielen");
+     column.addView(new KlaberHandView(this,hand,legal,c->send("P",OnlineGame.id(c))),new LinearLayout.LayoutParams(-1,200));
+    }
+    line("Stich "+Math.min(8,num("tricks")+1)+" / 8 · Punkte "+view.get("scores"));
+   }
+  }
+  btn("Zum Online-Menü · Platz behalten",this::home);
+ }
+ String display(List<String> players,int p){
+  if(p<0||p>=players.size())return "Unbekannt";
+  String id=players.get(p);if(id.equals(uid))return "Du";if(id.startsWith("bot:"))return "KI "+(p+1);
+  Map<String,Object> data=profiles.get(id);return data==null?"Spieler "+(p+1):String.valueOf(data.get("name"));
+ }
+ int num(String k){Object n=view.get(k);return n instanceof Number?((Number)n).intValue():-1;}
+ List<Card> cards(String key){
+  List<Card> out=new ArrayList<>();Object values=view.get(key);
+  if(values instanceof List)for(Object x:(List<?>)values)if(x instanceof Number){
+   int id=((Number)x).intValue();if(id>=0&&id<32)out.add(new Card(Suit.values()[id/8],Rank.values()[id%8]));
+  }return out;
+ }
+ DocumentReference state(String id){return table(id).collection("private").document("state");}
+ void publish(Transaction tx,String id,OnlineGame game,List<String> seats){
+  for(int p=0;p<4;p++)if(!seats.get(p).startsWith("bot:")){
+   Map<String,Object> v=game.view(p);v.put("seats",seats);
+   tx.set(table(id).collection("views").document(seats.get(p)),v);
+  }
+ }
+ OnlineGame replay(Map<String,Object> state){
+  List<String> seats=(List<String>)state.get("seats");
+  boolean[] bots=new boolean[4];for(int i=0;i<4;i++)bots[i]=seats.get(i).startsWith("bot:");
+  OnlineGame g=new OnlineGame(((Number)state.get("seed")).longValue(),bots);g.automatic();
+  List<String> events=(List<String>)state.get("events");
+  for(String event:events){String[] parts=event.split("[|]");g.action(Integer.parseInt(parts[0]),parts[1],Integer.parseInt(parts[2]));g.automatic();}
+  return g;
+ }
+ void startGame(String id){newGame(id,false);}
+ void resetGame(String id){new AlertDialog.Builder(this).setMessage("Neue Runde starten?").setNegativeButton("Abbrechen",null).setPositiveButton("Starten",(d,w)->newGame(id,true)).show();}
+ void newGame(String id,boolean reset){
+  final long seed=new java.security.SecureRandom().nextLong();
+  db.runTransaction(tx->{
+   DocumentSnapshot r=tx.get(table(id)),old=tx.get(state(id));
+   if(!uid.equals(r.getString("owner")))throw new IllegalStateException("Nur der Tischleiter kann starten.");
+   if(reset){if(!old.exists()||!replay(old.getData()).ended)throw new IllegalStateException("Runde läuft noch.");}
+   else if(!"waiting".equals(r.getString("status")))throw new IllegalStateException("Bereits gestartet.");
+   List<String> seats=seats(r);while(seats.size()<4)seats.add("bot:"+seats.size());
+   boolean[] bots=new boolean[4];for(int i=0;i<4;i++)bots[i]=seats.get(i).startsWith("bot:");
+   OnlineGame g=new OnlineGame(seed,bots);g.automatic();
+   Map<String,Object> st=new HashMap<>();st.put("seed",seed);st.put("seats",seats);st.put("events",new ArrayList<String>());
+   tx.set(state(id),st);if(!reset)tx.update(table(id),"status","playing");publish(tx,id,g,seats);return null;
+  }).addOnFailureListener(this::error);
+ }
+ void send(String kind,int value){
+  if(sendBusy||roomId==null)return;sendBusy=true;
+  Map<String,Object> m=new HashMap<>();m.put("kind",kind);m.put("value",value);
+  table(roomId).collection("commands").document(uid).set(m).addOnSuccessListener(v->{
+   sendBusy=false;
+  }).addOnFailureListener(e->{sendBusy=false;error(e);});
+ }
+ void process(String id,String player){
+  DocumentReference command=table(id).collection("commands").document(player);
+  db.runTransaction(tx->{
+   DocumentSnapshot r=tx.get(table(id)),st=tx.get(state(id)),cmd=tx.get(command);
+   if(!cmd.exists()||!st.exists()||!uid.equals(r.getString("owner")))return null;
+   Map<String,Object> data=st.getData();List<String> seats=(List<String>)data.get("seats");
+   int p=seats.indexOf(player);
+   if(p<0||!seats(r).contains(player)){tx.delete(command);return null;}
+   OnlineGame g=replay(data);String kind=cmd.getString("kind");Long val=cmd.getLong("value");
+   try{
+    if(kind==null||val==null||val<0||val>31)throw new IllegalArgumentException();
+    g.action(p,kind,val.intValue());g.automatic();
+   }catch(IllegalArgumentException|IllegalStateException ex){tx.delete(command);return null;}
+   List<String> events=new ArrayList<>((List<String>)data.get("events"));
+   events.add(p+"|"+kind+"|"+val);
+   tx.update(state(id),"events",events);publish(tx,id,g,seats);tx.delete(command);return null;
+  }).addOnFailureListener(this::error);
+ }
+ void leave(){
+  if(room==null)return;String id=roomId;
+  if(host){new AlertDialog.Builder(this).setMessage("Tisch für alle schließen?").setNegativeButton("Abbrechen",null).setPositiveButton("Schließen",(d,w)->closeTable(id)).show();return;}
+  db.runTransaction(tx->{DocumentSnapshot s=tx.get(table(id));
+   if(!"waiting".equals(s.getString("status")))throw new IllegalStateException("Spiel läuft bereits.");
+   List<String> players=seats(s);players.remove(uid);tx.update(table(id),"players",players);return null;
+  }).addOnSuccessListener(v->{forget();home();}).addOnFailureListener(this::error);
+ }
+ void closeTable(String id){
+  // Remove private views and queued commands before deleting the parent.
+  table(id).get().addOnSuccessListener(s->{
+   WriteBatch batch=db.batch();for(String p:seats(s)){
+    batch.delete(table(id).collection("views").document(p));batch.delete(table(id).collection("commands").document(p));
+   }batch.delete(state(id));batch.delete(table(id));
+   batch.commit().addOnSuccessListener(v->{forget();home();}).addOnFailureListener(this::error);
+  }).addOnFailureListener(this::error);
+ }
+ @Override public void onBackPressed(){if(page.equals("home"))finish();else if(page.equals("friends")||page.equals("profile"))home();else if(page.equals("friendlist"))friends();else home();}
+}

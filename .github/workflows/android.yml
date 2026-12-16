@@ -11,6 +11,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Test online game rules
+        run: |
+          mkdir -p /tmp/klaber-test
+          src=app/src/main/java/de/balaz/klaber
+          javac -d /tmp/klaber-test "$src"/Klaber{Rules,Deal,Bidding,Trick,Melds,Kontra,AI}.java "$src"/OnlineGame.java tests/OnlineGameTest.java
+          java -cp /tmp/klaber-test de.balaz.klaber.OnlineGameTest
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -87,3 +93,4 @@ jobs:
           name: Magyar-Klaber-signed
           path: dist/Magyar-Klaber.apk
           if-no-files-found: error
+

@@ -1,0 +1,93 @@
+package de.balaz.klaber;
+
+import java.util.*;
+import de.balaz.klaber.KlaberRules.*;
+
+/** Deterministic game replay. The table owner validates actions before publishing views. */
+final class OnlineGame {
+ final List<List<Card>> hands=new ArrayList<>();
+ final List<Card> trick=new ArrayList<>();
+ final List<List<Meld>> melds=new ArrayList<>();
+ final boolean[] declared=new boolean[4], bella=new boolean[4], eligible=new boolean[4];
+ final int[] score=new int[2], bellaPoints=new int[2];
+ int[] meldPoints=new int[2];
+ final KlaberBidding bids=new KlaberBidding(0);
+ final KlaberDeal deal;
+ final boolean[] bots;
+ KlaberTrick current;
+ KlaberKontra kontra;
+ Suit trump;
+ int leader, tricks, lastWinner=-1;
+ boolean ended, redeal;
+ OnlineGame(long seed,boolean[] bots){
+  this.bots=bots.clone();deal=new KlaberDeal(new Random(seed));deal.initial(0);
+ }
+ static int id(Card c){return c.suit.ordinal()*8+c.rank.ordinal();}
+ static Card find(List<Card> hand,int id){for(Card c:hand)if(id(c)==id)return c;throw new IllegalArgumentException("Karte fehlt");}
+ void action(int p,String kind,int value){
+  if(p<0||p>3||ended)throw new IllegalArgumentException("Spiel beendet");
+  if(!bids.finished()){
+   if(!kind.equals("B"))throw new IllegalArgumentException("Reizphase");
+   bids.bid(p,value);
+   if(bids.finished()){
+    if(bids.redeal()){ended=true;redeal=true;return;}
+    trump=bids.trump();kontra=new KlaberKontra(bids.winner()%2);deal.finish(0);
+    for(int i=0;i<4;i++){List<Card> h=deal.hand(i);KlaberDeal.sort(h,trump);hands.add(h);
+     melds.add(new ArrayList<>());eligible[i]=KlaberMelds.hasBella(h,trump);}
+    leader=0;current=new KlaberTrick(leader,trump);
+   }return;
+  }
+  if(kind.equals("K")){if(!kontra.canCall(p%2))throw new IllegalArgumentException();kontra.call(p%2);return;}
+  if(kind.equals("E")){if(!eligible[p]||bella[p])throw new IllegalArgumentException();bella[p]=true;bellaPoints[p%2]+=20;return;}
+  if(current.next()!=p)throw new IllegalArgumentException("Nicht am Zug");
+  if(kind.equals("D")){
+   if(declared[p])throw new IllegalArgumentException();
+   declared[p]=true;melds.get(p).addAll(KlaberMelds.detect(hands.get(p)));return;
+  }
+  if(!kind.equals("P"))throw new IllegalArgumentException();
+  declared[p]=true;
+  Card c=find(hands.get(p),value);current.play(p,c,hands.get(p));trick.add(c);
+  if(current.complete()){
+   lastWinner=current.winner();tricks++;
+   score[lastWinner%2]+=current.points()+(tricks==8?10:0);
+   if(tricks==1){
+    List<Meld> a=new ArrayList<>(),b=new ArrayList<>();
+    for(int i=0;i<4;i++)(i%2==0?a:b).addAll(melds.get(i));
+    meldPoints=KlaberRules.meldScores(a,b,Comparator.comparingInt(x->x==trump?4:x.ordinal()));
+   }
+   if(tricks==8){ended=true;return;}
+   leader=lastWinner;trick.clear();current=new KlaberTrick(leader,trump);
+  }
+ }
+ int turn(){return ended?-1:!bids.finished()?bids.currentPlayer():current.next();}
+ void automatic(){
+  for(int guard=0;guard<200&&!ended&&bots[turn()];guard++){
+   int p=turn();
+   if(!bids.finished())action(p,"B",KlaberAI.bid(deal.hand(p),bids.highestBid()));
+   else{
+    if(!declared[p])action(p,"D",0);
+    if(eligible[p]&&!bella[p])action(p,"E",0);
+    action(p,"P",id(KlaberAI.choose(hands.get(p),trick,leader,p,trump)));
+   }
+  }
+ }
+ Map<String,Object> view(int p){
+  Map<String,Object> m=new HashMap<>();
+  m.put("turn",turn());m.put("ended",ended);m.put("redeal",redeal);
+  m.put("bidding",!bids.finished());m.put("bid",bids.highestBid());m.put("bidder",bids.winner());
+  m.put("trump",trump==null?-1:trump.ordinal());m.put("leader",leader);m.put("tricks",tricks);
+  m.put("winner",lastWinner);m.put("level",kontra==null?0:kontra.level());
+  m.put("canKontra",kontra!=null&&!ended&&kontra.canCall(p%2));
+  m.put("canBella",trump!=null&&!ended&&eligible[p]&&!bella[p]);
+  m.put("canMeld",trump!=null&&!ended&&turn()==p&&!declared[p]&&!KlaberMelds.detect(hands.get(p)).isEmpty());
+  List<Integer> hand=new ArrayList<>(),legal=new ArrayList<>(),table=new ArrayList<>();
+  if(!hands.isEmpty()){
+   for(Card c:hands.get(p))hand.add(id(c));
+   if(turn()==p&&!ended)for(Card c:KlaberRules.legalCards(hands.get(p),trick.isEmpty()?null:trick.get(0).suit,trump))legal.add(id(c));
+  }else for(Card c:deal.hand(p))hand.add(id(c));
+  for(Card c:trick)table.add(id(c));
+  m.put("hand",hand);m.put("legal",legal);m.put("table",table);
+  List<Integer> totals=new ArrayList<>();for(int i=0;i<2;i++)totals.add((score[i]+meldPoints[i]+bellaPoints[i])*(kontra==null?1:kontra.multiplier()));
+  m.put("scores",totals);return m;
+ }
+}
