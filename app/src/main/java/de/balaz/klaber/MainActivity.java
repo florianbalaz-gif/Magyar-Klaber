@@ -8,8 +8,8 @@ import java.util.*;
 public class MainActivity extends Activity {
  LinearLayout root; TextView status; ArrayList<ArrayList<Card>> hands=new ArrayList<>(); int trump,leader=0; int[] score=new int[2]; String[] suits={"Eichel","Blatt","Herz","Schellen"}; String[] ranks={"7","8","9","Unter","Ober","König","10","Ass"};
  class Card { int s,r; Card(int s,int r){this.s=s;this.r=r;} public String toString(){return suits[s]+" "+ranks[r];} }
- public void onCreate(Bundle b){super.onCreate(b);menu();}
- void base(){root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,32,24,24);root.setBackgroundColor(0xff103c32);setContentView(root);}
+ public void onCreate(Bundle b){super.onCreate(b);base();label("MAGYAR KLÁBER");label("Suche nach Updates …");StartupUpdate.check(this,()->menu());}
+ void base(){root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,32,24,24);if(android.os.Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets z=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(24,32+z.top,24,24+z.bottom);return i;});root.setBackgroundColor(0xff103c32);setContentView(root);}
  void label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(0xfff4dfae);t.setTextSize(20);t.setGravity(Gravity.CENTER);root.addView(t);}
  void button(String s,Runnable r){Button b=new Button(this);b.setText(s);root.addView(b);b.setOnClickListener(v->r.run());}
  void menu(){base();label("MAGYAR KLÁBER");label("V1 · Offline-Entwicklungsprototyp");button("Trainingsrunde mit 3 KI",()->deal());label("Online und vollständige Melderegeln noch nicht verfügbar");}
