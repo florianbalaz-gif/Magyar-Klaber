@@ -55,14 +55,14 @@ final class KlaberAuth {
                             .addOnCompleteListener(activity, task -> {
                                 busy = false;
                                 if (task.isSuccessful()) refresh.run();
-                                else message("Google-Anmeldung fehlgeschlagen. Bitte Firebase und APK-Signatur prüfen.");
+                                else diagnostic("Firebase", task.getException());
                             });
                     } catch (RuntimeException e) {
                         busy = false; message("Google-Anmeldung konnte nicht verarbeitet werden.");
                     }
                 }
                 @Override public void onError(GetCredentialException e) {
-                    busy = false; message("Google-Anmeldung nicht abgeschlossen. Bitte erneut versuchen.");
+                    busy = false; diagnostic("Google-Kontoauswahl", e);
                 }
             });
     }
@@ -75,6 +75,37 @@ final class KlaberAuth {
                 @Override public void onError(ClearCredentialException e) { }
             });
         refresh.run();
+    }
+    private void diagnostic(String stage, Throwable error) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        String type = error == null ? "Unbekannt" : error.getClass().getSimpleName();
+        if (error instanceof com.google.firebase.auth.FirebaseAuthException)
+            type += " / " + ((com.google.firebase.auth.FirebaseAuthException)error).getErrorCode();
+        String info = "Schritt: " + stage + "\nFehlertyp: " + type
+            + "\nPaket: " + activity.getPackageName() + "\nAPK SHA-1: " + fingerprint()
+            + "\n\nBitte Google-Anmeldemethode und SHA-1 in Firebase prüfen.";
+        new android.app.AlertDialog.Builder(activity).setTitle("Google-Anmeldung fehlgeschlagen")
+            .setMessage(info).setPositiveButton("OK", null)
+            .setNeutralButton("Diagnose kopieren", (d,w) -> {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Kláber Diagnose", info));
+            }).show();
+    }
+    private String fingerprint() {
+        try {
+            android.content.pm.PackageManager pm = activity.getPackageManager();
+            android.content.pm.Signature[] signatures;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.PackageInfo info = pm.getPackageInfo(activity.getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                signatures = info.signingInfo.getApkContentsSigners();
+            } else {
+                signatures = pm.getPackageInfo(activity.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+            }
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-1").digest(signatures[0].toByteArray());
+            StringBuilder result = new StringBuilder();
+            for(byte b:hash) { if(result.length()>0)result.append(':');result.append(String.format(java.util.Locale.ROOT,"%02X",b & 255)); }
+            return result.toString();
+        } catch(Exception e) { return "Nicht ermittelbar"; }
     }
     private void message(String text) { Toast.makeText(activity, text, Toast.LENGTH_LONG).show(); }
 }
