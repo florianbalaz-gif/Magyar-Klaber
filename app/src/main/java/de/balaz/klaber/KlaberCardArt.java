@@ -12,10 +12,29 @@ final class KlaberCardArt {
         c.drawRoundRect(r,rad,rad,p);p.setShader(null);
         p.setColor(0xffa98449);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,w*.018f));c.drawRoundRect(r,rad,rad,p);p.setStyle(Paint.Style.FILL);
         int color=card.suit==Suit.HERZ?0xffa32636:card.suit==Suit.BLATT?0xff276044:card.suit==Suit.SCHELLEN?0xff98651d:0xff704329;
+        // Engraved inner border and corner decorations.
+        p.setShader(null);p.setColor(0xfffaf0d7);
+        c.drawRoundRect(new RectF(r.left+w*.025f,r.top+h*.018f,r.right-w*.025f,r.bottom-h*.018f),rad*.8f,rad*.8f,p);
+        p.setColor(0xffbb9556);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,w*.012f));
+        c.drawRoundRect(new RectF(r.left+w*.065f,r.top+h*.04f,r.right-w*.065f,r.bottom-h*.04f),rad*.6f,rad*.6f,p);
+        p.setStyle(Paint.Style.FILL);
         p.setTypeface(Typeface.create("serif",Typeface.BOLD));p.setColor(color);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(w*.23f);
         c.drawText(RANK[card.rank.ordinal()],r.left+w*.09f,r.top+h*.19f,p);
         symbol(c,p,card.suit,r.left+w*.23f,r.top+h*.32f,w*.12f,color);
-        symbol(c,p,card.suit,r.centerX(),r.centerY()+h*.025f,w*.31f,color);
+        int rank=card.rank.ordinal();
+        if(rank>=4 && rank<=6){
+            RectF panel=new RectF(r.left+w*.23f,r.top+h*.20f,r.right-w*.17f,r.bottom-h*.23f);
+            p.setColor(0xffddc18a);c.drawRoundRect(panel,w*.06f,w*.06f,p);
+            float rr=Math.min(panel.width()*.43f,panel.height()*.24f);
+            KlaberTableView.portrait(c,panel.centerX(),panel.top+rr*1.12f,rr,card.suit.ordinal());
+            c.save();c.rotate(180,panel.centerX(),panel.centerY());
+            KlaberTableView.portrait(c,panel.centerX(),panel.top+rr*1.12f,rr,card.suit.ordinal());c.restore();
+        } else {
+            symbol(c,p,card.suit,r.centerX(),r.centerY()+h*.025f,w*.28f,color);
+            p.setColor(0xffb99553);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(w*.012f);
+            c.drawOval(r.centerX()-w*.34f,r.centerY()-h*.20f,r.centerX()+w*.34f,r.centerY()+h*.24f,p);
+            p.setStyle(Paint.Style.FILL);
+        }
         p.setTextAlign(Paint.Align.CENTER);p.setTextSize(w*.14f);c.drawText(SUIT[card.suit.ordinal()],r.centerX(),r.bottom-h*.18f,p);
         p.setTextSize(w*.20f);p.setTextAlign(Paint.Align.RIGHT);c.drawText(RANK[card.rank.ordinal()],r.right-w*.08f,r.bottom-h*.05f,p);
         if(!enabled){p.setColor(0x77000000);c.drawRoundRect(r,rad,rad,p);}
