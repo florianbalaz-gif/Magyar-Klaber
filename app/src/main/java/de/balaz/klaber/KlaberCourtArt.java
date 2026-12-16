@@ -40,17 +40,17 @@ final class KlaberCourtArt {
   p.setColor(ink);c.drawCircle(44,30,1.5f,p);c.drawCircle(57,30,1.5f,p);
   line(c,p,ink,1,50,29,48,35);line(c,p,ink,1,48,35,52,36);
   poly(c,p,ink,40,37,47,36,51,38,56,35,61,36,57,40,51,41,46,39);
-  if(rank==Rank.K){poly(c,p,ink,39,40,46,44,53,44,61,40,56,50,49,54,42,48);}
-  if(rank==Rank.K){
+  if(rank==Rank.KING){poly(c,p,ink,39,40,46,44,53,44,61,40,56,50,49,54,42,48);}
+  if(rank==Rank.KING){
    poly(c,p,gold,32,20,29,8,39,14,49,4,58,14,70,7,67,21);
    for(int x=36;x<66;x+=7){p.setColor(red);c.drawCircle(x,18,1.7f,p);}
   }else{
    poly(c,p,coat,29,22,32,11,42,6,60,9,70,21);
    poly(c,p,gold,28,19,69,18,70,23,29,24);
-   if(rank==Rank.O){poly(c,p,red,58,12,65,1,71,3,65,15);}
+   if(rank==Rank.OBER){poly(c,p,red,58,12,65,1,71,3,65,15);}
   }
   // Sword or staff, hands and embroidered cuffs.
-  if(rank==Rank.K){
+  if(rank==Rank.KING){
    line(c,p,ink,4,77,64,82,28);line(c,p,gold,2,76,65,81,28);p.setColor(gold);c.drawCircle(82,26,4,p);
   }else{
    poly(c,p,0xffd3c7a6,17,56,11,17,18,8,22,18,22,55);
