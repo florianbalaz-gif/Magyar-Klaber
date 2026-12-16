@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
  if(p!=0)gameHandler.postDelayed(()->{if(!gameActive||trick.complete()||trick.next()!=p)return;play(p,KlaberAI.choose(hands.get(p),played,leader,p,trump));advance(playerName(p)+" hat gespielt");},900);
  }
  void render(String msg,boolean myTurn){
- base();label("Trumpf: "+suits[trump.ordinal()]+" · "+score[0]+" : "+score[1]);label(msg);label("Stich "+Math.min(8,round+(trick.complete()?0:1))+"/8 · Spielwert ×"+kontra.multiplier());
+ base();label("Trumpf: "+suits[trump.ordinal()]+" · "+score[0]+" : "+score[1]);label("Trumpf gewählt von: "+playerName(bidding.winner()));label(msg);label("Stich "+Math.min(8,round+(trick.complete()?0:1))+"/8 · Spielwert ×"+kontra.multiplier());
  if(!notice.isEmpty()){TextView call=new TextView(this);call.setText(notice);call.setTextSize(21);call.setGravity(Gravity.CENTER);call.setTextColor(0xffffd477);root.addView(call);call.setAlpha(.35f);call.animate().alpha(1).setDuration(350).start();}
  if(!trick.complete()&&kontra.canCall(0))button(new String[]{"KONTRA","REKONTRA","SUBKONTRA","HIRSCHKONTRA"}[kontra.level()],()->{if(trick.complete()||!kontra.canCall(0))return;notice=kontra.call(0)+"!";announce(notice);render("Spielwert ×"+kontra.multiplier(),trick.next()==0);});
  root.addView(new KlaberTableView(this,played,leader),new LinearLayout.LayoutParams(-1,0,1));
