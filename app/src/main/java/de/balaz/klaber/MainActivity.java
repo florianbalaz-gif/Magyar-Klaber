@@ -13,8 +13,25 @@ public class MainActivity extends Activity {
  private int callSeat=-1;private String callText="";private long callUntil;
  boolean musicEnabled=true, musicResumed=false;
  private void syncMusic(){if(musicResumed){float v=GameAudio.volume(this,"music");music.volume(v);if(v>0)music.start();else music.stop();}else music.stop();}
- @Override protected void onResume(){super.onResume();musicResumed=true;syncMusic();}
- @Override protected void onPause(){musicResumed=false;music.stop();super.onPause();}
+ final android.os.Handler onlineHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+ TextView mainOnlineCount;
+ final Runnable mainPresence=new Runnable(){public void run(){
+  if(account==null||account.user()==null)return;
+  String id=account.user().getUid();
+  com.google.firebase.firestore.FirebaseFirestore db=com.google.firebase.firestore.FirebaseFirestore.getInstance();
+  db.collection("klaberProfiles").document(id).update("lastSeen",com.google.firebase.firestore.FieldValue.serverTimestamp())
+   .addOnSuccessListener(v->{
+    if(mainOnlineCount==null)return;
+    db.collection("klaberProfiles").whereGreaterThanOrEqualTo("lastSeen",
+     new com.google.firebase.Timestamp(new Date(System.currentTimeMillis()-120000)))
+     .count().get(com.google.firebase.firestore.AggregateSource.SERVER)
+     .addOnSuccessListener(s->{if(mainOnlineCount!=null)mainOnlineCount.setText("● "+s.getCount()+" online · Spieler einladen");})
+     .addOnFailureListener(e->{if(mainOnlineCount!=null)mainOnlineCount.setText("Online · –");});
+   }).addOnFailureListener(e->{if(mainOnlineCount!=null)mainOnlineCount.setText("Online · –");});
+  onlineHandler.postDelayed(this,45000);
+ }};
+ @Override protected void onResume(){super.onResume();musicResumed=true;syncMusic();onlineHandler.removeCallbacks(mainPresence);onlineHandler.post(mainPresence);}
+ @Override protected void onPause(){onlineHandler.removeCallbacks(mainPresence);musicResumed=false;music.stop();super.onPause();}
  private void settings(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(32,16,32,8);
   addVolume(box,"Musik","music");addVolume(box,"SFX · Sprache und Spieleffekte","sfx");
@@ -68,6 +85,10 @@ public class MainActivity extends Activity {
   scrollableBase();label("MAGYAR KLÁBER");
   root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,(int)(160*getResources().getDisplayMetrics().density)));
   if(account.user()!=null){
+   mainOnlineCount=new TextView(this);mainOnlineCount.setTextColor(0xfff4dfae);mainOnlineCount.setGravity(Gravity.CENTER);
+   mainOnlineCount.setText("Online · …");mainOnlineCount.setMinHeight((int)(44*getResources().getDisplayMetrics().density));root.addView(mainOnlineCount);
+   mainOnlineCount.setOnClickListener(v->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class).putExtra("onlinePlayers",true)));
+   onlineHandler.removeCallbacks(mainPresence);onlineHandler.post(mainPresence);
    button("Online spielen",()->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class)));
   }else{
    button("Mit Google anmelden",()->account.login(this::menu));
@@ -77,7 +98,7 @@ public class MainActivity extends Activity {
   button("Spielregeln",()->startActivity(new android.content.Intent(this,RulesActivity.class)));
   button("Die Geschichte des Kláber",()->startActivity(new android.content.Intent(this,HistoryActivity.class)));
   button("Einstellungen",this::settings);
-  label("V2.20 · Magyar Kláber");signature();
+  label("V2.21 · Magyar Kláber");signature();
  }
  @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
  @Override protected void onDestroy(){music.stop();if(audio!=null)audio.close();gameHandler.removeCallbacksAndMessages(null);if(lobby!=null)lobby.close();super.onDestroy();}

@@ -36,7 +36,7 @@ public class KlaberOnlineActivity extends Activity {
   if(roomId!=null){watch(roomId);return;}
   if(pendingInvite!=null){String id=pendingInvite;pendingInvite=null;join(id);return;}
   if(getIntent().getBooleanExtra("profile",false)){profile();return;}
-  db.collection("klaberProfiles").document(uid).get().addOnSuccessListener(s->{if(!s.exists()||s.getString("name")==null||s.getString("name").length()<2||s.getString("name").length()>24)profile();else {startPresence(s);home();}}).addOnFailureListener(e->failure("Spielerprofil laden",e));
+  db.collection("klaberProfiles").document(uid).get().addOnSuccessListener(s->{if(!s.exists()||s.getString("name")==null||s.getString("name").length()<2||s.getString("name").length()>24)profile();else {startPresence(s);if(getIntent().getBooleanExtra("onlinePlayers",false))onlinePlayers();else home();}}).addOnFailureListener(e->failure("Spielerprofil laden",e));
  }
  @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("room",roomId);b.putString("invite",pendingInvite);}
  void startPresence(DocumentSnapshot profile){
@@ -56,9 +56,35 @@ public class KlaberOnlineActivity extends Activity {
   if(!isFinishing())msg(operation+" · "+(detail==null?"Verbindung fehlgeschlagen":detail));
  }
  boolean presenceReady=false;
+ TextView onlineCount,inviteStatus;
+ ListenerRegistration inviteListener;
+ void listenInvites(){
+  if(inviteListener!=null)inviteListener.remove();
+  if(db==null||uid==null)return;
+  inviteListener=db.collection("klaberInvites").whereEqualTo("to",uid).addSnapshotListener((s,e)->{
+   if(e!=null||s==null||inviteStatus==null||!page.equals("home"))return;
+   long cutoff=System.currentTimeMillis()-86400000L;
+   int count=0;for(DocumentSnapshot d:s.getDocuments()){
+    com.google.firebase.Timestamp at=d.getTimestamp("createdAt");
+    if(at!=null&&at.toDate().getTime()>cutoff)count++;
+   }
+   inviteStatus.setText("Einladungen prüfen"+(count>0?" · "+count:""));
+  });
+ }
+ Query onlineQuery(){
+  return db.collection("klaberProfiles").whereGreaterThanOrEqualTo("lastSeen",
+   new com.google.firebase.Timestamp(new java.util.Date(System.currentTimeMillis()-120000)));
+ }
+ void refreshOnlineCount(){
+  TextView label=onlineCount;if(label==null||db==null)return;
+  onlineQuery().count().get(AggregateSource.SERVER).addOnSuccessListener(s->{
+   if(label==onlineCount&&page.equals("home"))label.setText("● "+s.getCount()+" online");
+  }).addOnFailureListener(e->{if(label==onlineCount)label.setText("Online · –");});
+ }
  final android.os.Handler presence=new android.os.Handler(android.os.Looper.getMainLooper());
  final Runnable heartbeat=new Runnable(){public void run(){if(db!=null&&uid!=null&&!isFinishing()){
   db.collection("klaberProfiles").document(uid).update("lastSeen",FieldValue.serverTimestamp());
+  if(page.equals("home"))refreshOnlineCount();
   presence.postDelayed(this,45000);
  }}};
  void pulse(){if(!presenceReady)return;presence.removeCallbacks(heartbeat);presence.post(heartbeat);}
@@ -84,12 +110,48 @@ public class KlaberOnlineActivity extends Activity {
  void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  DocumentReference table(String id){return db.collection("klaberTables").document(id);}
  void home(){music.stage(0);detach();roomId=null;page="home";init();title("MAGYAR KLÁBER · ONLINE");
-  btn("Mein Profil",this::profile);btn("Freunde suchen und verwalten",this::friends);btn("Einladungen prüfen",this::invites);
+  onlineCount=new TextView(this);onlineCount.setTextColor(cream);onlineCount.setTextSize(20);
+  onlineCount.setGravity(17);onlineCount.setText("Online · …");column.addView(onlineCount);
+  onlineCount.setOnClickListener(v->onlinePlayers());refreshOnlineCount();
+  btn("Online-Spieler einladen",this::onlinePlayers);
+  btn("Mein Profil",this::profile);btn("Freunde suchen und verwalten",this::friends);
+  inviteStatus=new TextView(this);inviteStatus.setTextColor(cream);inviteStatus.setTextSize(17);
+  inviteStatus.setGravity(17);inviteStatus.setPadding(8,16,8,16);inviteStatus.setText("Einladungen prüfen");
+  column.addView(inviteStatus);inviteStatus.setOnClickListener(v->invites());listenInvites();
   btn("Zufälligen Tisch finden",this::randomTable);btn("Privaten Tisch erstellen",()->create(false));
   EditText code=input("Einladungscode");btn("Einladung beitreten",()->join(code.getText().toString().trim()));
   String saved=getSharedPreferences("online",0).getString(uid,null);
   if(saved!=null)btn("Gespeicherten Tisch öffnen",()->watch(saved));
   btn("Schließen",this::finish);
+ }
+ void onlinePlayers(){
+  page="online";init();title("Spieler online");
+  line("Zu einem neuen privaten Tisch einladen");
+  onlineQuery().get(Source.SERVER).addOnSuccessListener(s->{
+   if(!page.equals("online"))return;int n=0;
+   for(DocumentSnapshot p:s.getDocuments()){
+    if(p.getId().equals(uid))continue;n++;
+    String name=p.getString("name");line("● "+(name==null?"Spieler":name));
+    btn("An den Tisch einladen",()->create(false,p.getId()));
+   }
+   if(n==0)line("Zurzeit sind keine weiteren Spieler online.");
+  }).addOnFailureListener(this::error);
+  btn("Zurück",this::home);
+ }
+ void inviteToCurrentTable(){
+  String id=roomId;if(id==null)return;
+  onlineQuery().get(Source.SERVER).addOnSuccessListener(s->{
+   if(!page.equals("table")||!id.equals(roomId))return;
+   List<String> ids=new ArrayList<>(),labels=new ArrayList<>();
+   List<String> seated=room==null?Collections.emptyList():seats(room);
+   for(DocumentSnapshot p:s.getDocuments())if(!p.getId().equals(uid)&&!seated.contains(p.getId())){
+    ids.add(p.getId());labels.add(p.getString("name")==null?"Spieler":p.getString("name"));
+   }
+   if(ids.isEmpty()){msg("Keine weiteren Spieler online.");return;}
+   new AlertDialog.Builder(this).setTitle("Spieler an diesen Tisch einladen")
+    .setItems(labels.toArray(new String[0]),(dialog,index)->share(id,ids.get(index)))
+    .setNegativeButton("Schließen",null).show();
+  }).addOnFailureListener(this::error);
  }
  String myPhoto="";
  String myName="";
@@ -231,9 +293,9 @@ public class KlaberOnlineActivity extends Activity {
   commandListeners.clear();
  }
  @Override protected void onResume(){super.onResume();
-  float volume=GameAudio.volume(this,"music");music.volume(volume);if(volume>0)music.start();if(db!=null) pulse();
+  float volume=GameAudio.volume(this,"music");music.volume(volume);if(volume>0)music.start();if(db!=null){pulse();if(page.equals("home"))listenInvites();}
  }
- @Override protected void onPause(){presence.removeCallbacks(heartbeat);if(music!=null)music.stop();super.onPause();}
+ @Override protected void onPause(){if(inviteListener!=null){inviteListener.remove();inviteListener=null;}presence.removeCallbacks(heartbeat);if(music!=null)music.stop();super.onPause();}
  @Override protected void onDestroy(){detach();if(music!=null)music.stop();if(audio!=null)audio.close();super.onDestroy();}
  void watch(String id){
   detach();roomId=id;page="table";view=null;room=null;sendBusy=false;lastCallSeq=-1;lastTricks=-1;lastCallSeat=-1;callTime=0;lastPlayed=-1;dealShown=false;celebrated=false;
@@ -331,6 +393,7 @@ public class KlaberOnlineActivity extends Activity {
    if(host)line("Der Tischleiter muss während des Spiels in der Online-Ansicht bleiben.");
    line("Einladungscode: "+roomId);
    btn("Über WhatsApp einladen",()->share(roomId,null));
+   if(host)btn("Online-Spieler an diesen Tisch einladen",this::inviteToCurrentTable);
    if(host)btn("Spiel starten · freie Plätze mit KI",()->startGame(roomId));
    btn("Tisch verlassen",this::leave);
   }else if(view==null){line("Spielstand wird geladen …");}
@@ -531,5 +594,5 @@ public class KlaberOnlineActivity extends Activity {
    batch.commit().addOnSuccessListener(v->{forget();home();}).addOnFailureListener(this::error);
   }).addOnFailureListener(this::error);
  }
- @Override public void onBackPressed(){if(page.equals("home"))finish();else if(page.equals("friends")||page.equals("profile"))home();else if(page.equals("friendlist"))friends();else home();}
+ @Override public void onBackPressed(){if(page.equals("home"))finish();else if(page.equals("friends")||page.equals("profile")||page.equals("online"))home();else if(page.equals("friendlist"))friends();else home();}
 }
