@@ -12,24 +12,33 @@ public class MainActivity extends Activity {
  private void syncMusic(){if(musicResumed && musicEnabled){music.volume(getPreferences(0).getFloat("musicVolume",.35f));music.start();}else music.stop();}
  @Override protected void onResume(){super.onResume();musicResumed=true;syncMusic();}
  @Override protected void onPause(){musicResumed=false;music.stop();super.onPause();}
- private void musicSettings(){
-  android.widget.LinearLayout box=new android.widget.LinearLayout(this);box.setOrientation(1);box.setPadding(32,16,32,8);
-  android.widget.Switch toggle=new android.widget.Switch(this);toggle.setText("Hintergrundmusik");toggle.setChecked(musicEnabled);box.addView(toggle);
-  android.widget.SeekBar slider=new android.widget.SeekBar(this);slider.setMax(100);slider.setProgress(Math.round(getPreferences(0).getFloat("musicVolume",.35f)*100));box.addView(slider);
-  toggle.setOnCheckedChangeListener((b,on)->{musicEnabled=on;getPreferences(0).edit().putBoolean("musicEnabled",on).apply();syncMusic();});
-  slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
-   public void onProgressChanged(android.widget.SeekBar s,int value,boolean user){if(user){float v=value/100f;music.volume(v);getPreferences(0).edit().putFloat("musicVolume",v).apply();}}
-   public void onStartTrackingTouch(android.widget.SeekBar s){} public void onStopTrackingTouch(android.widget.SeekBar s){}
-  });
-  new android.app.AlertDialog.Builder(this).setTitle("Geigenmusik").setView(box).setPositiveButton("Fertig",null).show();
- }
- private void updateSettings(){
+ private void settings(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(32,16,32,8);
-  Switch mobile=new Switch(this);mobile.setText("Updates über mobile Daten erlauben");mobile.setChecked(StartupUpdate.mobileAllowed(this));box.addView(mobile);
-  TextView info=new TextView(this);info.setText("Standardmäßig werden Updates nur über WLAN geladen. Mobile Downloads können Datenvolumen verbrauchen. Roaming bleibt gesperrt.");box.addView(info);
+  ScrollView scroll=new ScrollView(this);scroll.addView(box);
+  Switch musicToggle=new Switch(this);musicToggle.setText("Geigenmusik");musicToggle.setChecked(musicEnabled);box.addView(musicToggle);
+  SeekBar slider=new SeekBar(this);slider.setContentDescription("Musiklautstärke");slider.setMax(100);
+  slider.setProgress(Math.round(getPreferences(0).getFloat("musicVolume",.35f)*100));box.addView(slider);slider.setEnabled(musicEnabled);
+  musicToggle.setOnCheckedChangeListener((b,on)->{musicEnabled=on;slider.setEnabled(on);getPreferences(0).edit().putBoolean("musicEnabled",on).apply();syncMusic();});
+  slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar s,int value,boolean user){if(user){float v=value/100f;music.volume(v);getPreferences(0).edit().putFloat("musicVolume",v).apply();}}
+   public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
+  });
+  Switch calls=new Switch(this);calls.setText("Spielrufe");calls.setChecked(sound);box.addView(calls);
+  calls.setOnCheckedChangeListener((b,on)->{sound=on;getPreferences(0).edit().putBoolean("sound",on).apply();});
+  Switch mobile=new Switch(this);mobile.setText("Updates über mobile Daten");mobile.setChecked(StartupUpdate.mobileAllowed(this));box.addView(mobile);
   mobile.setOnCheckedChangeListener((b,on)->getSharedPreferences("updates",MODE_PRIVATE).edit().putBoolean("mobileAllowed",on).apply());
-  new android.app.AlertDialog.Builder(this).setTitle("Update-Einstellungen").setView(box)
-   .setNegativeButton("Fertig",null).setPositiveButton("Nach Updates suchen",(d,w)->StartupUpdate.check(this,()->{},true)).show();
+  TextView info=new TextView(this);info.setText("Standardmäßig WLAN. Mobile Downloads verbrauchen Datenvolumen. Roaming bleibt gesperrt.");box.addView(info);
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Einstellungen").setView(scroll)
+   .setNegativeButton("Fertig",null).setPositiveButton("Updates prüfen",(d,w)->StartupUpdate.check(this,()->{},true)).create();
+  if(account.user()!=null)dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL,"Konto",(android.content.DialogInterface.OnClickListener)(d,w)->accountSettings());
+  dialog.show();
+ }
+ private void accountSettings(){
+  new android.app.AlertDialog.Builder(this).setTitle("Google-Konto")
+   .setMessage(account.user()==null?"":account.user().getDisplayName())
+   .setNegativeButton("Zurück",(d,w)->settings())
+   .setNeutralButton("Abmelden",(d,w)->account.logout(this::menu))
+   .setPositiveButton("Spielerprofil",(d,w)->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class).putExtra("profile",true))).show();
  }
  android.speech.tts.TextToSpeech voice; boolean voiceReady=false,sound=true,gameActive=false,bidWaiting=false;
  List<List<Meld>> availableMelds=new ArrayList<>(),calledMelds=new ArrayList<>();
@@ -41,6 +50,13 @@ public class MainActivity extends Activity {
  String[] suits={"Eichel","Blatt","Schellen","Herz"}, ranks={"7","8","9","10","Unter","Ober","König","Ass"};
  public void onCreate(Bundle b){super.onCreate(b);music=new KlaberMusic(this);KlaberCardArt.init(this);musicEnabled=getPreferences(0).getBoolean("musicEnabled",true);sound=getPreferences(0).getBoolean("sound",true);voice=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&voice!=null){voiceReady=voice.setLanguage(java.util.Locale.GERMAN)>=0;}});account=new KlaberAuth(this);base();label("MAGYAR KLÁBER");label("Suche nach Updates …");StartupUpdate.check(this,()->menu());}
  void base(){root=new LinearLayout(this);root.setOrientation(1);root.setPadding(16,24,16,16);root.setBackgroundColor(0xff103c32);setContentView(root);if(android.os.Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets z=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(16,24+z.top,16,16+z.bottom);return i;});}
+ void scrollableBase(){
+  base();
+  android.view.ViewGroup parent=(android.view.ViewGroup)root.getParent();
+  if(parent!=null)parent.removeView(root);
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(0xff103c32);
+  scroll.addView(root);setContentView(scroll);
+ }
  void signature(){
   TextView mark=new TextView(this);mark.setText("BALAZ");mark.setGravity(Gravity.CENTER);
   mark.setTextSize(11);mark.setTextColor(0xffb79d69);mark.setLetterSpacing(.18f);
@@ -50,7 +66,20 @@ public class MainActivity extends Activity {
  void label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(0xfff4dfae);t.setTextSize(18);t.setGravity(Gravity.CENTER);root.addView(t);}
  void button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(0xfff8e6bd);b.setTextSize(15);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff275b48,0xff163d32});bg.setCornerRadius(18);bg.setStroke(2,0xffb89961);b.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(4,5,4,5);root.addView(b,lp);b.setOnClickListener(v->r.run());}
  String name(Card c){return suits[c.suit.ordinal()]+" "+ranks[c.rank.ordinal()];}
- void menu(){gameActive=false;gameHandler.removeCallbacksAndMessages(null);if(lobby!=null){lobby.close();lobby=null;}base();label("MAGYAR KLÁBER");root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));if(account.user()!=null){String n=account.user().getDisplayName();label("Angemeldet: "+(n==null?"Google-Konto":n));button("Online spielen",()->{startActivity(new android.content.Intent(this,KlaberOnlineActivity.class));});button("Mein Spielerprofil",()->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class).putExtra("profile",true)));button("Abmelden",()->account.logout(this::menu));}else{button("Mit Google anmelden",()->account.login(this::menu));if(!account.configured())label("Google-Anmeldung benötigt Firebase-Konfiguration");}button("Mit 3 KI spielen",()->start());button("Geigenmusik einstellen",this::musicSettings);button("Einstellungen · Updates",this::updateSettings);button("Spielrufe: "+(sound?"An":"Aus"),()->{sound=!sound;getPreferences(0).edit().putBoolean("sound",sound).apply();menu();});label("V2.6 · Magyar Kláber");signature();}
+ void menu(){
+  gameActive=false;gameHandler.removeCallbacksAndMessages(null);if(lobby!=null){lobby.close();lobby=null;}
+  scrollableBase();label("MAGYAR KLÁBER");
+  root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,(int)(160*getResources().getDisplayMetrics().density)));
+  if(account.user()!=null){
+   button("Online spielen",()->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class)));
+  }else{
+   button("Mit Google anmelden",()->account.login(this::menu));
+   if(!account.configured())label("Google-Anmeldung benötigt Firebase-Konfiguration");
+  }
+  button("Mit 3 KI spielen",this::start);
+  button("Einstellungen",this::settings);
+  label("V2.7 · Magyar Kláber");signature();
+ }
  @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
  @Override protected void onDestroy(){music.stop();gameHandler.removeCallbacksAndMessages(null);if(voice!=null){voice.stop();voice.shutdown();}if(lobby!=null)lobby.close();super.onDestroy();}
  void start(){gameHandler.removeCallbacksAndMessages(null);gameActive=true;bidWaiting=false;lastBid="";notice="";deal=new KlaberDeal(new Random());deal.initial(0);bidding=new KlaberBidding(0);score=new int[2];round=0;bidScreen();}
@@ -62,7 +91,7 @@ public class MainActivity extends Activity {
  void bidScreen(){
  if(!gameActive)return;
  if(bidding.finished()){if(bidding.redeal()){base();label("Alle passen");button("Neu geben",()->start());return;}trump=bidding.trump();kontra=new KlaberKontra(bidding.winner()%2);deal.finish(0);hands.clear();availableMelds.clear();calledMelds.clear();meldCalled=new boolean[4];meldPoints=new int[2];for(int p=0;p<4;p++){List<Card> h=deal.hand(p);KlaberDeal.sort(h,trump);hands.add(h);availableMelds.add(KlaberMelds.detect(h));calledMelds.add(new ArrayList<>());}bellaPoints=new int[2];bellaCalled=new boolean[4];for(int p=0;p<4;p++)bellaEligible[p]=KlaberMelds.hasBella(hands.get(p),trump);leader=0;newTrick();advance("Trumpf: "+suits[trump.ordinal()]);return;}
- base();root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,(int)(125*getResources().getDisplayMetrics().density)));label("Reizen · "+bidding.highestBid());label(lastBid.isEmpty()?"Wer bietet zuerst?":lastBid);label("Am Zug: "+playerName(bidding.currentPlayer()));root.addView(new KlaberHandView(this,deal.hand(0),deal.hand(0),null),new LinearLayout.LayoutParams(-1,(int)(185*getResources().getDisplayMetrics().density)));
+ scrollableBase();root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,(int)(220*getResources().getDisplayMetrics().density)));label("Reizen · "+bidding.highestBid());label(lastBid.isEmpty()?"Wer bietet zuerst?":lastBid);label("Am Zug: "+playerName(bidding.currentPlayer()));root.addView(new KlaberHandView(this,deal.hand(0),deal.hand(0),null),new LinearLayout.LayoutParams(-1,(int)(185*getResources().getDisplayMetrics().density)));
  if(bidding.currentPlayer()==0){for(int i=bidding.highestBid()+1;i<=4;i++){final int k=i;button(i+" · "+suits[i-1],()->{if(bidding.currentPlayer()==0)applyBid(0,k);});}button("Passen",()->{if(bidding.currentPlayer()==0)applyBid(0,0);});}
  else{int p=bidding.currentPlayer();gameHandler.postDelayed(()->{if(gameActive&&!bidding.finished()&&bidding.currentPlayer()==p)applyBid(p,KlaberAI.bid(deal.hand(p),bidding.highestBid()));},750);}
  }
