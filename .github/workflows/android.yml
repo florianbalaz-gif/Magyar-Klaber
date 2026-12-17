@@ -112,22 +112,3 @@ jobs:
           fi
           gh release create "$tag" dist/Magyar-Klaber.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Magyar Kláber $name" --notes "Signiertes Android-Update $name. Über die Updateprüfung in der App verfügbar."
 
-      - name: Deploy updated Firestore rules
-        if: github.ref == 'refs/heads/main'
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          FIREBASE_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] && [ -z "$FIREBASE_TOKEN" ]; then
-            echo "::warning::Firestore rules were not deployed. Configure FIREBASE_SERVICE_ACCOUNT or FIREBASE_TOKEN and deploy firestore.rules."
-            exit 1
-          fi
-          project=$(python3 -c 'import json,os; print(json.loads(os.environ["FIREBASE_CONFIG"])["project_info"]["project_id"])')
-          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            umask 077
-            printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
-            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
-            trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
-          fi
-          npx --yes firebase-tools@13 deploy --only firestore:rules --project "$project" --non-interactive
