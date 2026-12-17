@@ -6,6 +6,13 @@ public final class KlaberRules {
  public static final class Card {
   public final Suit suit; public final Rank rank;
   public Card(Suit suit, Rank rank) { this.suit=suit; this.rank=rank; }
+  @Override public boolean equals(Object other) {
+   if(this==other)return true;
+   if(!(other instanceof Card))return false;
+   Card card=(Card)other;
+   return suit==card.suit && rank==card.rank;
+  }
+  @Override public int hashCode(){return 31*suit.ordinal()+rank.ordinal();}
  }
  // The Ober of the trump suit is the highest trump and is worth 20 points.
  // Normal suit: 7 < 8 < 9 < Unter < Ober < König < 10 < Ass.

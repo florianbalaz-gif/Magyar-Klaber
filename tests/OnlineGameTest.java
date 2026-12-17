@@ -52,6 +52,14 @@ public class OnlineGameTest {
   }
  }
  public static void main(String[] args){
+  // Online hand and legal cards are decoded separately from the server view.
+  KlaberRules.Card handCard=new KlaberRules.Card(KlaberRules.Suit.BLATT,KlaberRules.Rank.OBER);
+  KlaberRules.Card legalCard=new KlaberRules.Card(KlaberRules.Suit.BLATT,KlaberRules.Rank.OBER);
+  if(!java.util.Collections.singletonList(legalCard).contains(handCard))
+   throw new AssertionError("Decoded legal card must match the hand");
+  if(handCard.equals(new KlaberRules.Card(KlaberRules.Suit.HERZ,KlaberRules.Rank.OBER)))
+   throw new AssertionError("Different suits must remain distinct");
+
   testCardPoints();
   testNormalRank();
   testNormalTenWins();
