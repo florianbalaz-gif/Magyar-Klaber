@@ -97,6 +97,19 @@ service cloud.firestore {
      && request.resource.data.status == 'playing')
    );
    allow delete: if signed() && resource.data.owner == me();
+   match /reactions/{uid} {
+    allow read: if member(id);
+    function validReaction() {
+     return member(id) && me() == uid
+      && request.resource.data.keys().hasOnly(['value','at'])
+      && request.resource.data.value is int
+      && request.resource.data.value >= 0 && request.resource.data.value < 9
+      && request.resource.data.at == request.time;
+    }
+    allow create: if validReaction();
+    allow update: if validReaction() && request.time > resource.data.at + duration.value(2,'s');
+    allow delete: if signed() && (me() == uid || owner(id));
+   }
    match /guests/{uid} {
     allow read: if member(id);
     allow create, update: if member(id) && me() == uid
