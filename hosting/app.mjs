@@ -23,6 +23,9 @@ function home(){
  panel.append(actions(button('Gegen 3 KI spielen',()=>startOffline()),ready&&user?button('Privaten Tisch erstellen',()=>create(false)):button('Mit Google anmelden',login)));
  let apk=el('a','Android-APK herunterladen','button');apk.href='https://github.com/florianbalaz-gif/Magyar-Klaber/releases/latest/download/Magyar-Klaber.apk';
  panel.append(actions(apk));
+ if(sessionStorage.getItem('klaber-login-fallback')&&ready&&!user){
+  panel.append(actions(button('Google-Anmeldung im Fenster',()=>login(true))));
+ }
  if(ready&&user){
   let name=el('input');name.placeholder='Spielername';name.value=profile?.name||user.displayName||'Spieler';
   panel.append(actions(name,button('Profil speichern',()=>saveProfile(name.value))));
@@ -36,13 +39,13 @@ function home(){
  root.append(panel);
 }
 let loginPending=false;
-async function login(){
+async function login(usePopup=false){
  if(loginPending)return;
  if(!ready)throw Error('Firebase ist derzeit nicht erreichbar.');
  loginPending=true;
  try{
   const provider=new Auth.GoogleAuthProvider();
-  if(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){
+  if(!usePopup&&/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){
    sessionStorage.setItem('klaber-login','pending');
    await Auth.signInWithRedirect(auth,provider);
   }else await Auth.signInWithPopup(auth,provider);
@@ -259,17 +262,25 @@ async function init(){
  try{
   let config=await fetch('/__/firebase/init.json');if(!config.ok)throw Error('Konfiguration fehlt');
   let cfg=await config.json();
+  // Firebase Hosting serves the Auth helpers on the same origin as the app.
+  if(location.hostname==='balaz-klaber.web.app'||location.hostname==='balaz-klaber.firebaseapp.com'){
+   cfg.authDomain=location.hostname;
+  }
   let base='https://www.gstatic.com/firebasejs/11.6.1/';
   let [app,a,f]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
   Auth=a;F=f;let instance=app.initializeApp(cfg);auth=a.getAuth(instance);db=f.getFirestore(instance);ready=true;
   if(sessionStorage.getItem('klaber-login')){
    sessionStorage.removeItem('klaber-login');
    a.getRedirectResult(auth).then(result=>{
-    if(!result&&!auth.currentUser)showError(Error('Anmeldung wurde nicht abgeschlossen. Öffne die Seite bei Bedarf direkt in Chrome.'));
-   }).catch(showError);
+    if(!result&&!auth.currentUser){
+     sessionStorage.setItem('klaber-login-fallback','1');
+     if(!offline&&!roomId)home();
+     showError(Error('Anmeldung wurde nicht abgeschlossen. Versuche die Anmeldung im Fenster.'));
+    }else sessionStorage.removeItem('klaber-login-fallback');
+   }).catch(e=>{sessionStorage.setItem('klaber-login-fallback','1');showError(e);});
   }
   a.onAuthStateChanged(auth,async u=>{
-   user=u;profile=null;
+   user=u;profile=null;if(u)sessionStorage.removeItem('klaber-login-fallback');
    if(u){try{let s=await F.getDoc(ref('klaberProfiles',u.uid));if(s.exists())profile=s.data();}catch(e){showError(e);return;}}
    if(!offline&&!roomId)home();
   });
