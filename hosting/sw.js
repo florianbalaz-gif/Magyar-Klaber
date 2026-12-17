@@ -1,4 +1,4 @@
-const CACHE='klaber-web-2';
+const CACHE='klaber-web-3';
 const FILES=['/','/invite.html','/rules.html','/index.html','/style.css','/app.mjs','/engine.mjs','/manifest.webmanifest',
  '/assets/violin_csardas.mp3','/assets/trick_snap.wav',
  ...['felt_table','player_0','player_1','player_2','player_3','court_0','court_1','court_2','court_3'].map(n=>'/assets/'+n+'.webp')];
@@ -7,6 +7,6 @@ self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise
 self.addEventListener('fetch',e=>{
  let u=new URL(e.request.url);
  if(u.origin!==self.location.origin||u.pathname.startsWith('/__')||e.request.method!=='GET')return;
- if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match('/index.html')));return;}
- if(FILES.includes(u.pathname))e.respondWith(fetch(e.request).then(r=>{if(r.ok)caches.open(CACHE).then(c=>c.put(e.request,r.clone()));return r;}).catch(()=>caches.match(e.request)));
+ if(e.request.mode==='navigate'){e.respondWith(fetch(e.request,{cache:'no-store'}).catch(()=>caches.match('/index.html')));return;}
+ if(FILES.includes(u.pathname))e.respondWith(fetch(e.request,{cache:'no-store'}).then(r=>{if(r.ok)caches.open(CACHE).then(c=>c.put(e.request,r.clone()));return r;}).catch(()=>caches.match(e.request)));
 });
