@@ -52,30 +52,10 @@ public class KlaberOnlineActivity extends Activity {
  LinearLayout gameActions;
  boolean fixedGame;
  void gameInit(){
-  fixedGame=true;
-  column=new LinearLayout(this);column.setOrientation(LinearLayout.VERTICAL);
-  column.setBackgroundColor(green);column.setPadding(dp(8),dp(4),dp(8),dp(4));
-  setContentView(column);
-  if(android.os.Build.VERSION.SDK_INT>=30)column.setOnApplyWindowInsetsListener((v,i)->{
-   android.graphics.Insets z=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-   v.setPadding(dp(8)+z.left,dp(4)+z.top,dp(8)+z.right,dp(4)+z.bottom);return i;
-  });
+  fixedGame=true;column=new KlaberGameLayout(this);setContentView(column);
  }
- void gameSpace(View v,float weight){
-  column.addView(v,new LinearLayout.LayoutParams(-1,0,weight));
- }
- void gameButton(String s,Runnable action){
-  Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextSize(12);b.setTextColor(cream);
-  b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
-  b.setPadding(dp(3),0,dp(3),0);
-  GradientDrawable bg=new GradientDrawable();bg.setColor(0xff275b48);bg.setCornerRadius(dp(10));bg.setStroke(1,0xffb89961);b.setBackground(bg);
-  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(38),1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));
-  gameActions.addView(b,lp);b.setOnClickListener(v->action.run());
- }
- void gameLine(String text){
-  TextView t=new TextView(this);t.setText(text);t.setTextColor(cream);t.setTextSize(14);
-  t.setGravity(Gravity.CENTER);t.setPadding(0,dp(2),0,dp(2));column.addView(t);
- }
+ void gameLine(String text){KlaberGameLayout.label(column,text);}
+ void gameButton(String text,Runnable action){KlaberGameLayout.button(column,text,action);}
  void title(String s){TextView t=new TextView(this);t.setText(s);t.setTextSize(23);t.setTextColor(cream);t.setGravity(17);t.setPadding(0,12,0,12);column.addView(t);}
  void line(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(cream);t.setTextSize(16);t.setGravity(17);t.setPadding(4,8,4,8);column.addView(t);}
  void btn(String s,Runnable r){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(cream);
@@ -335,8 +315,19 @@ public class KlaberOnlineActivity extends Activity {
    int tr=num("trump"),bid=num("bid");
    music.stage(Boolean.TRUE.equals(view.get("bidding"))?1:num("tricks")>=7?2:0);
    if(fixed){
-    gameLine((tr<0?"Reizen":("Trumpf: "+suits[tr]))+(bidder>=0?" · "+display(players,bidder):""));
-    gameLine(turn<0?"Runde beendet":"Am Zug: "+display(players,turn));
+    List<?> scores=view.get("scores") instanceof List?(List<?>)view.get("scores"):Collections.emptyList();
+    String a=scores.size()==2?String.valueOf(scores.get(my%2)):"0";
+    String b=scores.size()==2?String.valueOf(scores.get(1-my%2)):"0";
+    if(tr>=0){
+     gameLine("Trumpf: "+suits[tr]+" · "+a+" : "+b);
+     gameLine("Gewählt von: "+display(players,bidder));
+     gameLine(turn==my?"Du bist am Zug":"Am Zug: "+display(players,turn));
+     gameLine("Stich "+Math.min(8,num("tricks")+1)+"/8 · Spielwert ×"+(1<<Math.max(0,num("level"))));
+     if(Boolean.TRUE.equals(view.get("canKontra")))gameButton(new String[]{"KONTRA","REKONTRA","SUBKONTRA","HIRSCHKONTRA"}[Math.min(3,Math.max(0,num("level")))],()->send("K",0));
+    }else{
+     gameLine("Reizen · "+(bid==0?"Noch kein Gebot":suits[bid-1]));
+     gameLine("Am Zug: "+display(players,turn));
+    }
    }else{
     line(tr<0?"Reizen · "+(bid==0?"Noch kein Gebot":suits[bid-1]):"Trumpf: "+suits[tr]);
     if(bidder>=0)line("Trumpf gereizt von: "+display(players,bidder));
@@ -364,7 +355,7 @@ public class KlaberOnlineActivity extends Activity {
    }
    if(lastTricks>=0&&tricks>lastTricks&&num("winner")>=0&&(num("winner")-my+4)%2==1)audio.snap();
    lastTricks=tricks;
-   if(fixed)gameSpace(tableView,1.5f);
+   if(fixed)((KlaberGameLayout)column).addTable(tableView);
    else column.addView(tableView,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
    for(int i=0;i<4;i++){final int seat=i;String player=players.get((i+my+4)%4);
     if(player.startsWith("bot:"))continue;
@@ -375,18 +366,23 @@ public class KlaberOnlineActivity extends Activity {
    }
    boolean bidding=Boolean.TRUE.equals(view.get("bidding"));
    if(fixed){
-    gameLine("Stich "+Math.min(8,num("tricks")+1)+" / 8 · Punkte "+view.get("scores"));
     List<Card> hand=cards("hand"),legal=cards("legal");
-    gameSpace(new KlaberHandView(this,hand,legal,bidding?null:c->send("P",OnlineGame.id(c))),0.85f);
-    gameActions=new LinearLayout(this);gameActions.setGravity(Gravity.CENTER);column.addView(gameActions);
+    if(!bidding&&Boolean.TRUE.equals(view.get("canMeld")))gameButton("Terz / Quart / Quint melden",()->send("D",0));
+    if(!bidding&&Boolean.TRUE.equals(view.get("canBella")))gameButton("BELLA!",()->send("E",0));
+    ((KlaberGameLayout)column).addHand(new KlaberHandView(this,hand,legal,bidding?null:c->send("P",OnlineGame.id(c))));
     if(bidding&&turn==my){
-     for(int i=bid+1;i<=4;i++){final int value=i;gameButton(suits[i-1],()->send("B",value));}
-     gameButton("Passen",()->send("B",0));
+     // Keep the bidding choices compact while preserving the shared button styling.
+     LinearLayout bidsRow=new LinearLayout(this);column.addView(bidsRow);
+     for(int i=bid+1;i<=5;i++){
+      final int value=i==5?0:i;
+      Button choice=new Button(this);choice.setAllCaps(false);choice.setText(i==5?"Passen":suits[i-1]);
+      choice.setTextSize(12);choice.setTextColor(cream);choice.setMinWidth(0);choice.setMinimumWidth(0);choice.setPadding(1,0,1,0);
+      GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff275b48,green});
+      bg.setCornerRadius(18);bg.setStroke(2,0xffb89961);choice.setBackground(bg);
+      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1);lp.setMargins(2,4,2,4);bidsRow.addView(choice,lp);
+      choice.setOnClickListener(v->send("B",value));
+     }
     }
-    if(Boolean.TRUE.equals(view.get("canKontra")))gameButton("Kontra",()->send("K",0));
-    if(Boolean.TRUE.equals(view.get("canBella")))gameButton("Bella",()->send("E",0));
-    if(Boolean.TRUE.equals(view.get("canMeld")))gameButton("Melden",()->send("D",0));
-    gameButton("Online-Menü",this::home);
    }else{
     if(num("winner")>=0)line("Letzter Stich: "+display(players,num("winner")));
     if(Boolean.TRUE.equals(view.get("ended"))){

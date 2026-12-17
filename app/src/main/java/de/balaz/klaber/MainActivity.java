@@ -59,8 +59,9 @@ public class MainActivity extends Activity {
   mark.setTypeface(android.graphics.Typeface.create("serif",android.graphics.Typeface.ITALIC));
   mark.setPadding(0,(int)(6*getResources().getDisplayMetrics().density),0,0);root.addView(mark);
  }
- void label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(0xfff4dfae);t.setTextSize(18);t.setGravity(Gravity.CENTER);root.addView(t);}
- void button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(0xfff8e6bd);b.setTextSize(15);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xff275b48,0xff163d32});bg.setCornerRadius(18);bg.setStroke(2,0xffb89961);b.setBackground(bg);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(4,5,4,5);root.addView(b,lp);b.setOnClickListener(v->r.run());}
+ void label(String s){KlaberGameLayout.label(root,s);}
+ void button(String s,Runnable r){KlaberGameLayout.button(root,s,r);}
+ void gameBase(){root=new KlaberGameLayout(this);setContentView(root);}
  String name(Card c){return suits[c.suit.ordinal()]+" "+ranks[c.rank.ordinal()];}
  void menu(){
   gameActive=false;music.stage(0);gameHandler.removeCallbacksAndMessages(null);if(lobby!=null){lobby.close();lobby=null;}
@@ -75,7 +76,7 @@ public class MainActivity extends Activity {
   button("Mit 3 KI spielen",this::start);
   button("Spielregeln",()->startActivity(new android.content.Intent(this,RulesActivity.class)));
   button("Einstellungen",this::settings);
-  label("V2.13 · Magyar Kláber");signature();
+  label("V2.14 · Magyar Kláber");signature();
  }
  @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
  @Override protected void onDestroy(){music.stop();if(audio!=null)audio.close();gameHandler.removeCallbacksAndMessages(null);if(lobby!=null)lobby.close();super.onDestroy();}
@@ -118,7 +119,7 @@ public class MainActivity extends Activity {
  if(p!=0)gameHandler.postDelayed(()->{if(!gameActive||trick.complete()||trick.next()!=p)return;play(p,KlaberAI.choose(hands.get(p),played,leader,p,trump));advance(playerName(p)+" hat gespielt");},900);
  }
  void render(String msg,boolean myTurn){
- base();label("Trumpf: "+suits[trump.ordinal()]+" · "+score[0]+" : "+score[1]);label("Gewählt von: "+playerName(bidding.winner()));if(!msg.startsWith("Trumpf:"))label(msg);label("Stich "+Math.min(8,round+(trick.complete()?0:1))+"/8 · Spielwert ×"+kontra.multiplier());
+ gameBase();label("Trumpf: "+suits[trump.ordinal()]+" · "+score[0]+" : "+score[1]);label("Gewählt von: "+playerName(bidding.winner()));if(!msg.startsWith("Trumpf:"))label(msg);label("Stich "+Math.min(8,round+(trick.complete()?0:1))+"/8 · Spielwert ×"+kontra.multiplier());
 
  if(!trick.complete()&&kontra.canCall(0))button(new String[]{"KONTRA","REKONTRA","SUBKONTRA","HIRSCHKONTRA"}[kontra.level()],()->{if(trick.complete()||!kontra.canCall(0))return;notice=kontra.call(0)+"!";callAt(0,notice);announce(notice);render("Spielwert ×"+kontra.multiplier(),trick.next()==0);});
  KlaberTableView table=new KlaberTableView(this,played,leader);decorate(table);
@@ -127,11 +128,11 @@ public class MainActivity extends Activity {
  else if(!played.isEmpty()&&animatedCard!=played.get(played.size()-1)){
   animatedCard=played.get(played.size()-1);table.animatePlay((leader+played.size()-1)%4);
  }
- root.addView(table,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
+ ((KlaberGameLayout)root).addTable(table);
  if(myTurn&&!meldCalled[0]&&!availableMelds.get(0).isEmpty())button(meldText(availableMelds.get(0))+" melden",()->{declare(0,true);render("Du bist am Zug",true);});
  if(!trick.complete()&&bellaEligible[0]&&!bellaCalled[0])button("BELLA!",()->{callBella(0);render(msg,trick.next()==0);});
  List<Card> legal=myTurn?KlaberRules.legalCards(hands.get(0),played.isEmpty()?null:played.get(0).suit,trump):Collections.emptyList();
- root.addView(new KlaberHandView(this,hands.get(0),legal,c->{if(!gameActive||trick.complete()||trick.next()!=0)return;play(0,c);advance("Du hast gespielt");}),new LinearLayout.LayoutParams(-1,(int)(230*getResources().getDisplayMetrics().density)));
+ ((KlaberGameLayout)root).addHand(new KlaberHandView(this,hands.get(0),legal,c->{if(!gameActive||trick.complete()||trick.next()!=0)return;play(0,c);advance("Du hast gespielt");}));
  }
  void finishRound(){music.stage(0);scrollableBase();int a=kontra.apply(score[0]+meldPoints[0]+bellaPoints[0]),b=kontra.apply(score[1]+meldPoints[1]+bellaPoints[1]);label(a==b?"Unentschieden":a>b?"Dein Team gewinnt!":"Gegnerisches Team gewinnt!");root.addView(new VictoryView(this,a==b?"Unentschieden":a>b?"Dein Team gewinnt!":"Gegnerteam gewinnt!"),new LinearLayout.LayoutParams(-1,(int)(150*getResources().getDisplayMetrics().density)));label("Endstand: "+a+" : "+b);label("Stichpunkte: "+score[0]+" : "+score[1]);label("Meldungen: "+meldPoints[0]+" : "+meldPoints[1]);label("Bella: "+bellaPoints[0]+" : "+bellaPoints[1]);label("Spielwert ×"+kontra.multiplier());button("Neue Runde",()->start());button("Hauptmenü",()->menu());}
 }
