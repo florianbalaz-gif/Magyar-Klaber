@@ -170,3 +170,21 @@ button,.button{box-shadow:inset 0 1px 0 #f6d88c27,0 2px 5px #071b144a}
  .game-controls .hand .card:first-child{margin-left:0}
  .game-controls .hand .card .corner{font-size:clamp(10px,2.7vw,17px)}
 }
+/* Cards remain on the felt until the completed trick is collected. */
+.played-card .card{animation:deal-card .32s ease-out both}
+.played-card.from-0 .card{--from-y:55px;--from-x:0px}
+.played-card.from-1 .card{--from-x:-55px;--from-y:0px}
+.played-card.from-2 .card{--from-y:-55px;--from-x:0px}
+.played-card.from-3 .card{--from-x:55px;--from-y:0px}
+@keyframes deal-card{
+ from{opacity:.3;transform:translate(var(--from-x,0),var(--from-y,0)) scale(.82)}
+ to{opacity:1;transform:translate(0,0) scale(1)}
+}
+.completed-trick .card{animation:collect-card 1.6s ease-in-out both}
+@keyframes collect-card{
+ 0%,72%{opacity:1;transform:translate(0,0) scale(1)}
+ 100%{opacity:0;transform:translate(var(--collect-x,0px),var(--collect-y,0px)) scale(.7)}
+}
+.trick-notice{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);z-index:5;white-space:nowrap;background:#102d22eb;color:#ffe4a9;border:1px solid #d4ad63;border-radius:20px;padding:4px 10px;font-size:12px;pointer-events:none}
+.table-area{position:relative}
+@media(prefers-reduced-motion:reduce){.played-card .card,.completed-trick .card{animation:none}}

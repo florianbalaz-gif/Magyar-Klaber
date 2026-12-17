@@ -1,7 +1,7 @@
 import {replay,suits,ranks} from './engine.mjs';
 const root=document.querySelector('#app');
 let user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
-const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1;
+const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,shownTrick=null,trickTimer=null;
 const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a52c3b'];
 const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>{try{Promise.resolve(fn()).catch(showError);}catch(e){showError(e);}};return b;}
@@ -13,7 +13,7 @@ function showError(e){
  'auth/cancelled-popup-request':'Der Anmeldeversuch wurde abgebrochen. Tippe einmal auf „Mit Google anmelden“.',
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
-function clean(){for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
+function clean(){clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
  clean();document.body.classList.remove('game-mode');root.replaceChildren();
  let hero=el('section',null,'cafe-hero');
@@ -210,7 +210,13 @@ function tableVisual(seats,v,my){
   t.append(s);
  }
  if(v)for(let j=0;j<v.table.length;j++){
-  let seat=(v.leader+j-my+4)%4,wrap=el('div',null,'on-table');wrap.style.left=coords[seat][0]+'%';wrap.style.top=coords[seat][1]+'%';wrap.append(card(v.table[j]));t.append(wrap);
+  let seat=(v.leader+j-my+4)%4,wrap=el('div',null,'on-table');wrap.style.left=coords[seat][0]+'%';wrap.style.top=coords[seat][1]+'%';wrap.classList.add('played-card','from-'+seat);
+  if(v.visual){
+   wrap.classList.add('completed-trick');
+   let target=(v.winner-my+4)%4,dx=coords[target][0]-coords[seat][0],dy=coords[target][1]-coords[seat][1];
+   wrap.style.setProperty('--collect-x',dx*2+'px');wrap.style.setProperty('--collect-y',dy*2+'px');
+  }
+  wrap.append(card(v.table[j]));t.append(wrap);
  }return t;
 }
 function showLastTrick(v,seats,my){
@@ -246,7 +252,13 @@ function render(){
  if(!view){root.append(el('p','Spielstand wird geladen …'));return;}
  if(!muted&&view.callSeq>0&&view.callSeq!==lastCall){try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(view.callText));}catch{}}
  if(!muted&&lastTricks>=0&&view.tricks>lastTricks){snapSound.currentTime=0;snapSound.play().catch(()=>{});}
- lastCall=view.callSeq;lastTricks=view.tricks;
+ lastCall=view.callSeq;
+ if(lastTricks>=0&&view.tricks>lastTricks&&view.lastTrick.length===4){
+  shownTrick={table:[...view.lastTrick],leader:view.lastLeader,visual:true,winner:view.winner};
+  clearTimeout(trickTimer);
+  trickTimer=setTimeout(()=>{shownTrick=null;trickTimer=null;if(view)render();},1600);
+ }
+ lastTricks=view.tricks;
  let seats=offline?['local','bot:1','bot:2','bot:3']:view.seats,my=offline?0:seats.indexOf(user.uid);
  if(my<0)return;
  if(!offline)loadNames(seats);
@@ -259,7 +271,14 @@ function render(){
  if(view.tricks>0)info.append(button('Letzter Stich',()=>showLastTrick(view,seats,my)));
  root.append(info);
  let grid=el('div',null,'game-grid'),left=el('section',null,'table-area'),right=el('section',null,'panel game-controls');
- left.append(tableVisual(seats,view,my));grid.append(left,right);root.append(grid);
+ let tableView=shownTrick?{...view,...shownTrick}:view;
+ left.append(tableVisual(seats,tableView,my));
+ if(shownTrick){
+  let notice=el('div','Stich für '+playerName(seats[shownTrick.winner],shownTrick.winner),'trick-notice');
+  left.append(notice);
+ }
+ grid.append(left,right);root.append(grid);
+ if(shownTrick){right.append(el('p','Stich wird eingesammelt …','turn-status'));right.inert=true;return;}
  if(view.ended){
   let won=(view.scores[my%2]>view.scores[1-my%2]);right.append(el('h3',view.redeal?'Neu geben':view.scores[0]===view.scores[1]?'Unentschieden':won?'Dein Team gewinnt!':'Gegnerteam gewinnt!'));
   if(offline)right.append(actions(button('Neue Runde',startOffline)));
