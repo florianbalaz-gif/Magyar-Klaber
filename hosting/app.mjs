@@ -1,6 +1,6 @@
 import {replay,suits,ranks,leadingSeat} from './engine.mjs';
 const root=document.querySelector('#app');
-let user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
+let guestName='',user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
 const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,shownTrick=null,trickTimer=null;
 const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a52c3b'];
 const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
@@ -14,7 +14,7 @@ function showError(e){
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  if(e?.code==='permission-denied')e=Error('Firebase-Berechtigung verweigert ('+e.code+').');
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
-function clean(){clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
+function clean(){for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
  clean();document.body.classList.remove('game-mode');root.replaceChildren();
  let hero=el('section',null,'cafe-hero');
@@ -22,12 +22,21 @@ function home(){
  hero.append(heading,tableVisual(['local','bot:1','bot:2','bot:3'],null,0));root.append(hero);
  let panel=el('section',null,'panel home-panel');panel.append(el('h2','Spielen'),el('p','Web und Android spielen am selben Tisch.'));
  panel.append(actions(button('Gegen 3 KI spielen',()=>startOffline()),ready&&user?button('Privaten Tisch erstellen',()=>create(false)):button('Mit Google anmelden',login)));
+ if(ready&&!user)panel.append(actions(button('Als Gast spielen',startGuest)));
  let apk=el('a','Android-APK herunterladen','button');apk.href='https://github.com/florianbalaz-gif/Magyar-Klaber/releases/latest/download/Magyar-Klaber.apk';
  panel.append(actions(apk));
  if(sessionStorage.getItem('klaber-login-fallback')&&ready&&!user){
   panel.append(actions(button('Google-Anmeldung im Fenster',()=>login(true))));
  }
- if(ready&&user){
+ if(ready&&user?.isAnonymous){
+  panel.append(el('p',guestName+' · GAST'));
+  let name=el('input');name.placeholder='Gastname';name.value=guestName;
+  panel.append(actions(name,button('Gastname ändern',()=>saveGuestName(name.value))));
+  panel.append(actions(button('Zufälligen Tisch finden',randomTable)));
+  let code=el('input');code.placeholder='Einladungscode';code.value=new URLSearchParams(location.search).get('table')||'';
+  panel.append(actions(code,button('Tisch beitreten',()=>join(code.value.trim()))));
+  panel.append(actions(button('Gastsitzung beenden',endGuest)));
+ }else if(ready&&user){
   let name=el('input');name.placeholder='Spielername';name.value=profile?.name||user.displayName||'Spieler';
   panel.append(actions(name,button('Profil speichern',()=>saveProfile(name.value))));
   panel.append(actions(button('Zufälligen Tisch finden',randomTable)));
@@ -50,6 +59,28 @@ function showPresenceMessage(message){
 function onlineQuery(){
  return F.query(F.collection(db,'klaberProfiles'),F.where('lastSeen','>=',F.Timestamp.fromMillis(Date.now()-presenceAge)));
 }
+function validateGuestName(value){
+ let n=value.trim();if(n.length<2||n.length>24)throw Error('Gastname muss 2 bis 24 Zeichen haben.');return n;
+}
+async function startGuest(){
+ let value=prompt('Dein Gastname (2–24 Zeichen)','Gastspieler');if(value===null)return;
+ guestName=validateGuestName(value);
+ await Auth.setPersistence(auth,Auth.inMemoryPersistence);
+ await Auth.signInAnonymously(auth);
+}
+const guestRef=id=>ref('klaberTables',id,'guests',user.uid);
+async function publishGuest(id){
+ if(user?.isAnonymous)await F.setDoc(guestRef(id),{name:guestName});
+}
+async function saveGuestName(value){
+ let n=validateGuestName(value);
+ if(roomId)await F.setDoc(guestRef(roomId),{name:n});
+ guestName=n;profile={name:n,guest:true};if(roomId)render();else home();
+}
+async function endGuest(){
+ if(auth.currentUser?.isAnonymous){try{await auth.currentUser.delete();}catch{await Auth.signOut(auth);}}
+ guestName='';
+}
 function setupPresence(){
  clearInterval(presenceInterval);presenceInterval=null;
  if(inviteStop)inviteStop();inviteStop=null;receivedInvites=[];
@@ -59,6 +90,7 @@ function setupPresence(){
   document.querySelector('#sound').before(onlineButton,inboxButton);
  }
  onlineButton.disabled=!user||!profile;inboxButton.hidden=!user;
+ if(user?.isAnonymous){onlineButton.textContent='GAST';inboxButton.hidden=true;return;}
  if(!user||!profile){onlineButton.textContent='Online · –';return;}
  const tick=async()=>{
   if(document.visibilityState!=='visible'||!user)return;
@@ -140,7 +172,7 @@ async function create(pub,invite=null){
  if(!profile){home();throw Error('Bitte zuerst dein Profil speichern.');}
  let r=F.doc(F.collection(db,'klaberTables'));
  await F.setDoc(r,{owner:user.uid,players:[user.uid],public:pub,status:'waiting',createdAt:F.serverTimestamp(),seatOrder:[user.uid,'','','']});
- watch(r.id);
+ await publishGuest(r.id);watch(r.id);
  if(invite)await sendInvite(r.id,invite);
 }
 async function sendInvite(id,to){
@@ -166,7 +198,7 @@ async function join(id){
   let players=[...t.players,user.uid];
   if(t.seatOrder){let a=order(t),i=a.indexOf('');if(i<0)throw Error('Kein freier Platz');a[i]=user.uid;tx.update(r,{players,seatOrder:a});}
   else tx.update(r,{players});
- });}catch(e){throw Error('Tisch beitreten · '+(e.code||e.message));}watch(id);
+ });}catch(e){throw Error('Tisch beitreten · '+(e.code||e.message));}await publishGuest(id);watch(id);
 }
 async function moveSeat(i){
  let id=roomId;await F.runTransaction(db,async tx=>{
@@ -176,7 +208,7 @@ async function moveSeat(i){
  });
 }
 function watch(id){
- clean();lastCall=-1;lastTricks=-1;roomId=id;localStorage.setItem('table:'+user.uid,id);root.replaceChildren(el('p','Tisch wird geladen …'));
+ clean();lastCall=-1;lastTricks=-1;roomId=id;if(!user.isAnonymous)localStorage.setItem('table:'+user.uid,id);root.replaceChildren(el('p','Tisch wird geladen …'));
  let commandStops=new Map(),viewStop=null;
  stops.push(()=>{for(let s of commandStops.values())s();if(viewStop)viewStop();});
  stops.push(F.onSnapshot(table(id),s=>{
@@ -233,6 +265,7 @@ async function leave(){
  if(room.owner===user.uid){
   if(!confirm('Tisch für alle schließen?'))return;
   let batch=F.writeBatch(db);for(let p of room.players){batch.delete(ref('klaberTables',id,'views',p));batch.delete(ref('klaberTables',id,'commands',p));}
+  for(let p of room.players)batch.delete(ref('klaberTables',id,'guests',p));
   batch.delete(state(id));batch.delete(table(id));await batch.commit();
  }else{
   await F.runTransaction(db,async tx=>{let r=table(id),s=await tx.get(r),t=s.data();
@@ -241,18 +274,26 @@ async function leave(){
    if(t.seatOrder)tx.update(r,{players,seatOrder:order(t).map(p=>p===user.uid?'':p)});else tx.update(r,{players});
   });
  }
+ if(user.isAnonymous){try{await F.deleteDoc(guestRef(id));}catch{}}
  localStorage.removeItem('table:'+user.uid);home();
 }
 function startOffline(){
  clean();lastCall=-1;lastTricks=-1;let seed=Math.floor(Math.random()*2**48);offline=replay(seed,['local','bot:1','bot:2','bot:3'],[]);view=offline.view(0);render();
 }
 let names=new Map(),photos=new Map();
+let guestStops=new Map();
 async function loadNames(players){
  for(let p of players){if(p.startsWith('bot:')||p===user?.uid||names.has(p))continue;
-  names.set(p,'Spieler');try{let s=await F.getDoc(ref('klaberProfiles',p));if(s.exists()){names.set(p,s.data().name);photos.set(p,s.data().photo);if(roomId)render();}}catch{}
+  names.set(p,'Spieler');try{let s=await F.getDoc(ref('klaberProfiles',p));if(s.exists()){names.set(p,s.data().name);photos.set(p,s.data().photo);if(roomId)render();return;}
+   if(roomId&&!guestStops.has(p)){
+    let stop=F.onSnapshot(ref('klaberTables',roomId,'guests',p),g=>{
+     if(g.exists()){names.set(p,g.data().name+' · GAST');if(roomId)render();}
+    },()=>{});guestStops.set(p,stop);
+   }
+  }catch{}
  }
 }
-function playerName(p,i){return p==='local'||p===user?.uid?'Du':p?.startsWith('bot:')?'KI '+(i===2?'Partner':i):p?names.get(p)||'Spieler':'Frei';}
+function playerName(p,i){return p==='local'||p===user?.uid?'Du'+(user?.isAnonymous?' · GAST':''):p?.startsWith('bot:')?'KI '+(i===2?'Partner':i):p?names.get(p)||'Spieler':'Frei';}
 function avatar(p,i){
  let photo=p===user?.uid?profile?.photo:photos.get(p);
  return photo?.startsWith('avatar:')?Number(photo.slice(7))%4:i%4;
@@ -331,7 +372,10 @@ function render(){
   let link='https://balaz-klaber.firebaseapp.com/invite?table='+encodeURIComponent(roomId);
   let whatsapp=el('a','Über WhatsApp einladen','button');whatsapp.href='https://wa.me/?text='+encodeURIComponent('Komm an meinen Magyar Kláber Tisch! '+link);whatsapp.target='_blank';whatsapp.rel='noopener';
   panel.append(actions(code,button('Einladungslink kopieren',()=>navigator.clipboard.writeText(link)),whatsapp));
-  if(room.owner===user.uid)panel.append(actions(button('Online-Spieler einladen',showOnline)));
+  if(user.isAnonymous){
+   let n=el('input');n.value=guestName;n.placeholder='Gastname';
+   panel.append(actions(n,button('Gastname ändern',()=>saveGuestName(n.value))));
+  }else if(room.owner===user.uid)panel.append(actions(button('Online-Spieler einladen',showOnline)));
   panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html?table='+encodeURIComponent(roomId);})));
   if(room.owner===user.uid)panel.append(actions(button('Spiel starten · freie Plätze mit KI',()=>startGame()),el('small','Tischleitung muss geöffnet bleiben.')));
   panel.append(actions(button('Tisch verlassen',leave)));root.append(panel);return;
@@ -423,7 +467,8 @@ async function init(){
   }
   a.onAuthStateChanged(auth,async u=>{
    user=u;profile=null;if(u)sessionStorage.removeItem('klaber-login-fallback');
-   if(u){try{let s=await F.getDoc(ref('klaberProfiles',u.uid));if(s.exists())profile=s.data();}catch(e){showError(e);return;}}
+   if(u?.isAnonymous){profile={name:guestName,guest:true};}
+   else if(u){try{let s=await F.getDoc(ref('klaberProfiles',u.uid));if(s.exists())profile=s.data();}catch(e){showError(e);return;}}
    setupPresence();
    if(!offline&&!roomId)home();
   });
