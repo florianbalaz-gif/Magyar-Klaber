@@ -427,7 +427,11 @@ function render(){
   else if(room.owner===user.uid)right.append(actions(button('Neue Runde',()=>startGame(true))));
  }else{
   right.append(el('p',view.turn===my?'Du bist am Zug':'Am Zug: '+playerName(seats[view.turn],view.turn),'turn-status'));
-  if(view.callSeq>0)right.append(el('p',view.callText));
+  if(view.callSeq>0&&view.callSeat>=0&&view.callText){
+   let call=el('p',null,'last-call');
+   call.append(el('small','Letzter Ruf'),el('strong',playerName(seats[view.callSeat],view.callSeat)+' · '+view.callText));
+   right.append(call);
+  }
   if(view.bidding&&view.turn===my){
    let bids=el('div',null,'bid-options');
    for(let i=view.bid+1;i<=4;i++)bids.append(button(i+' · '+suits[i-1],()=>send('B',i)));
@@ -436,7 +440,8 @@ function render(){
   if(view.canMeld)right.append(actions(button('Terz / Quart / Quint melden',()=>send('D',0))));
   if(view.canBella)right.append(actions(button('Bella!',()=>send('E',0))));
   if(view.canKontra)right.append(actions(button(['Kontra','Rekontra','Subkontra','Hirschkontra'][view.level],()=>send('K',0))));
-  right.append(el('h3','Deine Karten'));
+  right.append(el('h3',view.bidding?'Deine Karten · Reizen':'Deine Karten'));
+  if(view.bidding)right.append(el('p',view.hand.length+' Karten · Rest nach Trumpfwahl','hand-hint'));
   let hand=el('div',null,'hand');view.hand.forEach((c,i)=>{
    let tile=view.bidding?card(c):card(c,()=>send('P',c),!view.legal.includes(c));
    let offset=i-(view.hand.length-1)/2;tile.style.setProperty('--tilt',offset*1.1+'deg');tile.style.setProperty('--lift',Math.abs(offset)*.65+'px');hand.append(tile);
