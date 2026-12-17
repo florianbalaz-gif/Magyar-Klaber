@@ -6,7 +6,8 @@ import de.balaz.klaber.KlaberRules.*;
 /** Deterministic game replay. The table owner validates actions before publishing views. */
 final class OnlineGame {
  final List<List<Card>> hands=new ArrayList<>();
- final List<Card> trick=new ArrayList<>();
+ final List<Card> trick=new ArrayList<>(),lastTrick=new ArrayList<>();
+ int lastLeader=0;
  final List<List<Meld>> melds=new ArrayList<>();
  final boolean[] declared=new boolean[4], bella=new boolean[4], eligible=new boolean[4];
  final int[] score=new int[2], bellaPoints=new int[2];
@@ -52,7 +53,7 @@ final class OnlineGame {
   declared[p]=true;
   Card c=find(hands.get(p),value);current.play(p,c,hands.get(p));trick.add(c);
   if(current.complete()){
-   lastWinner=current.winner();tricks++;
+   lastWinner=current.winner();lastLeader=leader;lastTrick.clear();lastTrick.addAll(trick);tricks++;
    score[lastWinner%2]+=current.points()+(tricks==8?10:0);
    if(tricks==1){
     List<Meld> a=new ArrayList<>(),b=new ArrayList<>();
@@ -81,6 +82,7 @@ final class OnlineGame {
   m.put("bidding",!bids.finished());m.put("bid",bids.highestBid());m.put("bidder",bids.winner());
   m.put("trump",trump==null?-1:trump.ordinal());m.put("leader",leader);m.put("tricks",tricks);
   m.put("callSeat",callSeat);m.put("callText",callText);m.put("callSeq",callSeq);
+  m.put("lastLeader",lastLeader);List<Integer> previous=new ArrayList<>();for(Card c:lastTrick)previous.add(id(c));m.put("lastTrick",previous);
   m.put("winner",lastWinner);m.put("level",kontra==null?0:kontra.level());
   m.put("canKontra",kontra!=null&&!ended&&kontra.canCall(p%2));
   m.put("canBella",trump!=null&&!ended&&eligible[p]&&!bella[p]);

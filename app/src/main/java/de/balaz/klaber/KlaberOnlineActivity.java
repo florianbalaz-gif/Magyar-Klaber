@@ -15,7 +15,7 @@ import java.util.*;
 import de.balaz.klaber.KlaberRules.*;
 
 public class KlaberOnlineActivity extends Activity {
- KlaberMusic music; GameAudio audio; int lastCallSeq=-1,lastTricks=-1;
+ KlaberMusic music; GameAudio audio; int lastCallSeq=-1,lastTricks=-1,lastPlayed=-1;boolean dealShown,celebrated;
  String lastCallText="";int lastCallSeat=-1;long callTime;
  FirebaseFirestore db; KlaberAuth auth; String uid,roomId,page="",pendingInvite;
  LinearLayout column; ListenerRegistration roomListener,viewListener,requestsListener;
@@ -57,7 +57,7 @@ public class KlaberOnlineActivity extends Activity {
  void error(Exception e){if(!isFinishing())Toast.makeText(this,e.getMessage()==null?"Verbindung fehlgeschlagen":e.getMessage(),Toast.LENGTH_LONG).show();}
  void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  DocumentReference table(String id){return db.collection("klaberTables").document(id);}
- void home(){detach();roomId=null;page="home";init();title("MAGYAR KLÁBER · ONLINE");
+ void home(){music.stage(0);detach();roomId=null;page="home";init();title("MAGYAR KLÁBER · ONLINE");
   btn("Mein Profil",this::profile);btn("Freunde suchen und verwalten",this::friends);btn("Einladungen prüfen",this::invites);
   btn("Zufälligen Tisch finden",this::randomTable);btn("Privaten Tisch erstellen",()->create(false));
   EditText code=input("Einladungscode");btn("Einladung beitreten",()->join(code.getText().toString().trim()));
@@ -209,7 +209,7 @@ public class KlaberOnlineActivity extends Activity {
  @Override protected void onPause(){presence.removeCallbacks(heartbeat);if(music!=null)music.stop();super.onPause();}
  @Override protected void onDestroy(){detach();if(music!=null)music.stop();if(audio!=null)audio.close();super.onDestroy();}
  void watch(String id){
-  detach();roomId=id;page="table";view=null;room=null;sendBusy=false;lastCallSeq=-1;lastTricks=-1;lastCallSeat=-1;callTime=0;
+  detach();roomId=id;page="table";view=null;room=null;sendBusy=false;lastCallSeq=-1;lastTricks=-1;lastCallSeat=-1;callTime=0;lastPlayed=-1;dealShown=false;celebrated=false;
   getSharedPreferences("online",0).edit().putString(uid,id).apply();
   init();title("Tisch wird geladen …");
   roomListener=table(id).addSnapshotListener((s,e)->{
@@ -266,6 +266,7 @@ public class KlaberOnlineActivity extends Activity {
   });
  }
  int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+ boolean biddingAnimation(){return view!=null&&Boolean.TRUE.equals(view.get("bidding"));}
  void renderTable(){
   if(!page.equals("table")||room==null)return;
   init();boolean playing="playing".equals(room.getString("status"));title(playing?"Magyar Kláber · Spiel":"Spieltisch");
@@ -301,6 +302,7 @@ public class KlaberOnlineActivity extends Activity {
    int bidder=num("bidder"),turn=num("turn"),my=players.indexOf(uid);
    String[] suits={"Eichel","Blatt","Schellen","Herz"};
    int tr=num("trump"),bid=num("bid");
+   music.stage(Boolean.TRUE.equals(view.get("bidding"))?1:num("tricks")>=7?2:0);
    line(tr<0?"Reizen · "+(bid==0?"Noch kein Gebot":suits[bid-1]):"Trumpf: "+suits[tr]);
    if(bidder>=0)line("Trumpf gereizt von: "+display(players,bidder));
    line(turn<0?"Runde beendet":"Am Zug: "+display(players,turn));
@@ -315,6 +317,15 @@ public class KlaberOnlineActivity extends Activity {
    long remain=2200-(android.os.SystemClock.uptimeMillis()-callTime);
    if(remain>0&&lastCallSeat>=0)tableView.setCall(lastCallSeat,lastCallText,remain);
    int tricks=num("tricks");
+   if(lastTricks>tricks){celebrated=false;dealShown=false;lastPlayed=-1;}
+   if(turn>=0)tableView.setActive((turn-my+4)%4);
+   if(biddingAnimation()&&!dealShown){dealShown=true;tableView.animateDeal();}
+   if(lastTricks>=0&&tricks>lastTricks&&num("winner")>=0){
+    int prevLeader=(num("lastLeader")-my+4)%4;
+    tableView.animateCollect(cards("lastTrick"),prevLeader,(num("winner")-my+4)%4,(num("winner")-my+4)%2==1);
+   }else if(!tableCards.isEmpty()){
+    int key=tricks*4+tableCards.size();if(key!=lastPlayed){tableView.animatePlay((relativeLeader+tableCards.size()-1)%4);lastPlayed=key;}
+   }
    if(lastTricks>=0&&tricks>lastTricks&&num("winner")>=0&&(num("winner")-my+4)%2==1)audio.snap();
    lastTricks=tricks;
    column.addView(tableView,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
@@ -330,6 +341,10 @@ public class KlaberOnlineActivity extends Activity {
    if(bidding){List<Card> hand=cards("hand");line("Deine Karten");
     column.addView(new KlaberHandView(this,hand,Collections.emptyList(),null),new LinearLayout.LayoutParams(-1,dp(230)));}
    if(Boolean.TRUE.equals(view.get("ended"))){
+    if(!celebrated){celebrated=true;List<?> scores=view.get("scores") instanceof List?(List<?>)view.get("scores"):Collections.emptyList();
+     String title="Runde beendet";if(scores.size()==2&&scores.get(0) instanceof Number&&scores.get(1) instanceof Number){
+      int a=((Number)scores.get(0)).intValue(),b=((Number)scores.get(1)).intValue();title=a==b?"Unentschieden":(a>b)==(my%2==0)?"Dein Team gewinnt!":"Gegnerteam gewinnt!";
+     }column.addView(new VictoryView(this,title),new LinearLayout.LayoutParams(-1,dp(150)));}
     line("Endstand: "+view.get("scores"));
     if(host)btn("Neue Runde",()->resetGame(roomId));
    }else{

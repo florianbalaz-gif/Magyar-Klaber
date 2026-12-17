@@ -1,13 +1,14 @@
 """Generate the original instrumental café soundtrack and a short game effect."""
 import numpy as np
-import wave, subprocess, tempfile
+import wave, subprocess, tempfile, os
 from pathlib import Path
 from scipy.signal import butter, sosfilt
 sr=44100
 rng=np.random.default_rng(42)
 out=Path(__file__).resolve().parents[1]/'app/src/main/res/raw'
 out.mkdir(parents=True,exist_ok=True)
-beat=60/112
+mode=os.environ.get("KL_POLICY_MUSIC","cafe")
+beat=60/({"cafe":112,"bid":124,"final":132}[mode])
 length=64*beat+2
 mix=np.zeros(int(sr*length))
 def note(start, midi, dur, instrument, gain):
@@ -46,12 +47,12 @@ for bar,(bass,tones) in enumerate(chords*2):
     base=bar*4*beat
     for b in range(4):
         note(base+b*beat,bass+(7 if b==2 else 0),beat*.8,'bass',.15)
-        if b in (1,3):
+        if b in ((0,1,2,3) if mode=='final' else (1,2,3) if mode=='bid' else (1,3)):
             for j,p in enumerate(tones):note(base+b*beat+j*.012,p,beat*.68,'piano',.043)
         for j in range(2):
             pos=int((base+(b+j*.5)*beat)*sr);n=min(int(.13*sr),len(mix)-pos)
             noise=sosfilt(butter(2,[3500,10000],fs=sr,btype='bandpass',output='sos'),rng.normal(0,1,n))
-            mix[pos:pos+n]+=.012*noise*np.exp(-np.arange(n)/sr*35)
+            mix[pos:pos+n]+=(.022 if mode=="final" else .017 if mode=="bid" else .012)*noise*np.exp(-np.arange(n)/sr*35)
     for j in range(6):
         note(base+(1+j*.42)*beat,tones[j%3]+12,beat*.45,'cimbalom',.025)
 # Short stereo-like room reflections
@@ -63,7 +64,7 @@ mix*=.88/max(1,np.max(np.abs(mix)))
 with tempfile.NamedTemporaryFile(suffix='.wav') as f:
     with wave.open(f.name,'wb') as w:
         w.setparams((1,2,sr,0,'NONE','not compressed'));w.writeframes((mix*32767).astype('<i2').tobytes())
-    subprocess.run(['ffmpeg','-loglevel','error','-y','-i',f.name,'-codec:a','libmp3lame','-b:a','128k',str(out/'cafe_quartet.mp3')],check=True)
+    subprocess.run(['ffmpeg','-loglevel','error','-y','-i',f.name,'-codec:a','libmp3lame','-b:a','128k',str(out/({'cafe':'cafe_quartet','bid':'cafe_reizen','final':'cafe_finale'}[mode]+'.mp3'))],check=True)
 # Synthetic whip-like card-game accent
 t=np.arange(int(sr*.28))/sr
 noise=sosfilt(butter(2,[900,8500],fs=sr,btype='bandpass',output='sos'),rng.normal(0,1,len(t)))
