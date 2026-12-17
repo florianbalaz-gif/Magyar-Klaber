@@ -18,6 +18,14 @@ const {readFileSync}=require('node:fs');
   await setDoc(ref(ctx.firestore(),'legacy'),{owner:'alice',players:['alice'],public:false,status:'waiting',createdAt:new Date()});
  });
  await assertSucceeds(updateDoc(ref(b,'legacy'),{players:['alice','bob']}));
+ const guest=env.authenticatedContext('guest',{firebase:{sign_in_provider:'anonymous'}}).firestore();
+ const guestDoc=doc(guest,'klaberTables','new','guests','guest');
+ await assertSucceeds(updateDoc(ref(guest,'new'),{players:['alice','bob','carol','guest'],seatOrder:['alice','bob','carol','guest']}));
+ await assertSucceeds(setDoc(guestDoc,{name:'Gast Max'}));
+ await assertSucceeds(updateDoc(guestDoc,{name:'Max'}));
+ await assertFails(setDoc(doc(guest,'klaberTables','new','guests','alice'),{name:'Fake'}));
+ await assertFails(setDoc(doc(guest,'klaberProfiles','guest'),{name:'Max',nameLower:'max',photo:'',lastSeen:serverTimestamp()}));
+ await assertFails(getDoc(doc(anon,'klaberTables','new','guests','guest')));
  console.log('Firestore table join tests passed');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
