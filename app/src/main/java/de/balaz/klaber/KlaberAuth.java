@@ -66,6 +66,23 @@ final class KlaberAuth {
                 }
             });
     }
+    void guest(Runnable refresh) {
+        if (auth == null || busy) return;
+        busy = true;
+        auth.signInAnonymously().addOnCompleteListener(activity, task -> {
+            busy = false;
+            if (task.isSuccessful()) refresh.run();
+            else diagnostic("Gastanmeldung", task.getException());
+        });
+    }
+    void endGuest(Runnable refresh) {
+        if (auth == null || auth.getCurrentUser() == null) return;
+        if (!auth.getCurrentUser().isAnonymous()) return;
+        auth.getCurrentUser().delete().addOnCompleteListener(activity, task -> {
+            if (!task.isSuccessful()) auth.signOut();
+            refresh.run();
+        });
+    }
     void logout(Runnable refresh) {
         if (auth == null || busy) return;
         auth.signOut();
