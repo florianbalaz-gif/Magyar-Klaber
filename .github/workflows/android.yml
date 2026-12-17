@@ -114,7 +114,6 @@ jobs:
 
       - name: Deploy updated Firestore rules
         if: github.ref == 'refs/heads/main'
-        continue-on-error: true
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
@@ -134,8 +133,7 @@ jobs:
           npx --yes firebase-tools@13 deploy --only firestore:rules --project "$project" --non-interactive
 
       - name: Deploy web app to Firebase Hosting
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
+        if: always() && github.ref == 'refs/heads/main'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
