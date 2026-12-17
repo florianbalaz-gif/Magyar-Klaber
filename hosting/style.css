@@ -192,3 +192,9 @@ button,.button{box-shadow:inset 0 1px 0 #f6d88c27,0 2px 5px #071b144a}
 .game-info button{margin-left:auto}
 .trump-chooser{font-size:clamp(11px,3vw,15px);color:#ffe5a7;font-weight:600}
 .trump-seat-label{display:block;color:#ffdc81;font:700 clamp(8px,2vw,11px) system-ui,sans-serif;line-height:1.15;text-shadow:0 1px 3px #000}
+.leading-card{z-index:4}
+.leading-card .card{outline:2px solid #ffdc80;outline-offset:2px;box-shadow:0 0 15px #f4c664a8}
+.lead-badge{position:absolute;z-index:2;top:-7px;left:50%;transform:translate(-50%,-50%);white-space:nowrap;border:1px solid #ffe4a0;border-radius:12px;background:#d9af55;color:#30220e;padding:2px 6px;font-size:clamp(9px,2.4vw,12px);font-weight:750}
+.lead-status{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;white-space:nowrap;background:#102d22eb;color:#ffe4a9;border:1px solid #d4ad63;border-radius:20px;padding:4px 10px;font-size:12px}
+.final-score{font-weight:700;color:#ffe4a9}
+@media(prefers-reduced-motion:reduce){.leading-card .card{box-shadow:none}}

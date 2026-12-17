@@ -1,4 +1,4 @@
-import {replay,suits,ranks} from './engine.mjs';
+import {replay,suits,ranks,leadingSeat} from './engine.mjs';
 const root=document.querySelector('#app');
 let user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
 const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,shownTrick=null,trickTimer=null;
@@ -209,12 +209,17 @@ function tableVisual(seats,v,my){
   if(v?.bidder===((i+my)%4)&&v.trump>=0){let mark=el('span',null,'trump-mark');mark.title='Trumpf gewählt: '+suits[v.trump];mark.append(suitIcon(v.trump));s.append(mark,el('small','Trumpf gewählt','trump-seat-label'));}
   t.append(s);
  }
+ let leading=v?(v.visual?v.winner:leadingSeat(v.table,v.leader,v.trump)):-1;
  if(v)for(let j=0;j<v.table.length;j++){
   let seat=(v.leader+j-my+4)%4,wrap=el('div',null,'on-table');wrap.style.left=coords[seat][0]+'%';wrap.style.top=coords[seat][1]+'%';wrap.classList.add('played-card','from-'+seat);
   if(v.visual){
    wrap.classList.add('completed-trick');
    let target=(v.winner-my+4)%4,dx=coords[target][0]-coords[seat][0],dy=coords[target][1]-coords[seat][1];
    wrap.style.setProperty('--collect-x',dx*2+'px');wrap.style.setProperty('--collect-y',dy*2+'px');
+  }
+  if((v.leader+j)%4===leading){
+   wrap.classList.add('leading-card');
+   wrap.append(el('span',v.visual?'Stich gewonnen':'Führt','lead-badge'));
   }
   wrap.append(card(v.table[j]));t.append(wrap);
  }return t;
@@ -275,6 +280,11 @@ function render(){
  let grid=el('div',null,'game-grid'),left=el('section',null,'table-area'),right=el('section',null,'panel game-controls');
  let tableView=shownTrick?{...view,...shownTrick}:view;
  left.append(tableVisual(seats,tableView,my));
+ let leading=shownTrick?shownTrick.winner:leadingSeat(view.table,view.leader,view.trump);
+ if(leading>=0&&!shownTrick){
+  let lead=el('div','Im Stich vorne · '+playerName(seats[leading],leading),'lead-status');
+  lead.setAttribute('aria-live','polite');left.append(lead);
+ }
  if(shownTrick){
   let notice=el('div','Stich für '+playerName(seats[shownTrick.winner],shownTrick.winner),'trick-notice');
   left.append(notice);
@@ -283,6 +293,9 @@ function render(){
  if(shownTrick){right.append(el('p','Stich wird eingesammelt …','turn-status'));right.inert=true;return;}
  if(view.ended){
   let won=(view.scores[my%2]>view.scores[1-my%2]);right.append(el('h3',view.redeal?'Neu geben':view.scores[0]===view.scores[1]?'Unentschieden':won?'Dein Team gewinnt!':'Gegnerteam gewinnt!'));
+  if(!view.redeal){
+   right.append(el('p','Endstand · '+view.scores[my%2]+' : '+view.scores[1-my%2],'final-score'));
+  }
   if(offline)right.append(actions(button('Neue Runde',startOffline)));
   else if(room.owner===user.uid)right.append(actions(button('Neue Runde',()=>startGame(true))));
  }else{

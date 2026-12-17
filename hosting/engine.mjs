@@ -17,6 +17,14 @@ export function legal(hand,lead,trump){
  a=hand.filter(c=>suit(c)===trump);return a.length?a:[...hand];
 }
 function strength(c,lead,t){return suit(c)===t?100+trumpRank[rank(c)]:suit(c)===lead?20+normal[rank(c)]:0;}
+// Determine the leading seat from the cards already visible on the table.
+export function leadingSeat(cards,leader,trump){
+ if(!cards.length||trump<0)return -1;
+ let best=0,lead=suit(cards[0]);
+ for(let i=1;i<cards.length;i++)
+  if(strength(cards[i],lead,trump)>strength(cards[best],lead,trump))best=i;
+ return (leader+best)%4;
+}
 function value(c,t){return suit(c)===t&&rank(c)===5?20:suit(c)===t&&rank(c)===2?14:points[rank(c)];}
 function melds(hand){
  let out=[];
