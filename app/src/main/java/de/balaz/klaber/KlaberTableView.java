@@ -16,6 +16,8 @@ public class KlaberTableView extends View {
  private static Bitmap felt; private static final Bitmap[] defaults=new Bitmap[4];
  private String[] names={"Du","KI 1","Partner","KI 2"};
  private int active=-1, motionSeat=-1, collectWinner=-1, collectLeader;
+ private final String[] reactions=new String[4]; private final long[] reactionUntil=new long[4];
+ public void setReaction(int seat,String emoji,long duration){if(seat<0||seat>3)return;reactions[seat]=emoji;reactionUntil[seat]=now()+duration;invalidate();postInvalidateDelayed(duration+20);}
  private boolean flash;
  private long motionStart,dealStart,collectStart,callStart;
  private List<KlaberRules.Card> collected=Collections.emptyList();
@@ -87,6 +89,7 @@ public class KlaberTableView extends View {
     name=name+"…";
    }
    label(c,name,x,ly,textSize);
+   if(reactions[i]!=null&&now()<reactionUntil[i]){p.setShader(null);p.setColor(-1);p.setTypeface(Typeface.DEFAULT);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(r*1.35f);c.drawText(reactions[i],Math.min(w-r,Math.max(r,x+r*.7f)),Math.max(r*1.3f,y-r*.6f),p);}
    if(i==trumpSeat&&trump!=null){
     float bx=x+r*.94f,by=y+r*.38f;
     p.setColor(0xffb98a39);c.drawCircle(bx,by,r*.48f,p);
