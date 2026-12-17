@@ -1,0 +1,40 @@
+name: Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'hosting/**'
+      - 'firebase.json'
+      - '.github/workflows/firebase-hosting.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: firebase-hosting-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: balaz-klaber
+          workload_identity_provider: projects/309112832188/locations/global/workloadIdentityPools/klaber-github/providers/github
+          service_account: klaber-hosting-deploy@balaz-klaber.iam.gserviceaccount.com
+      - name: Check JavaScript
+        run: |
+          node --check hosting/app.mjs
+          node --check hosting/engine.mjs
+      - name: Deploy Firebase Hosting
+        run: npx --yes firebase-tools@13 deploy --only hosting --project balaz-klaber --non-interactive
