@@ -320,7 +320,9 @@ function card(c,click,disabled=false){
   b.append(p);
  }
  for(let cls of ['corner','corner opposite']){
-  let corner=el('span',ranks[r],cls);corner.append(suitIcon(s));b.append(corner);
+  let corner=el('span',null,cls+(r>=4&&r<=6?' court-index':''));
+  corner.setAttribute('aria-hidden','true');
+  corner.append(el('span',ranks[r],'rank-mark'),suitIcon(s));b.append(corner);
  }
  if(click){b.disabled=disabled;b.onclick=()=>Promise.resolve(click()).catch(showError);b.setAttribute('aria-label',ranks[r]+' '+suits[s]);}return b;
 }
