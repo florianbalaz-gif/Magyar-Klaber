@@ -39,7 +39,7 @@ service cloud.firestore {
   }
   function validSeats(order, players) {
    return order is list && order.size() == 4 && players is list
-    && order.hasOnly(players + ['']) && order.hasAll(players)
+    && order.hasOnly(players.concat([''])) && order.hasAll(players)
     && order.toSet().difference([''].toSet()).size() == players.size();
   }
   function ownSlotChange(before, after, i) {
@@ -62,7 +62,7 @@ service cloud.firestore {
    allow update: if signed() && resource.data.status == 'waiting'
     && !(me() in resource.data.players) && resource.data.players.size() < 4
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players','seatOrder'])
-    && request.resource.data.players == resource.data.players + [me()]
+    && request.resource.data.players == resource.data.players.concat([me()])
     && joinedSeat(resource.data.seatOrder, request.resource.data.seatOrder);
    allow get: if signed();
    allow list: if signed() && resource.data.public == true;
@@ -86,7 +86,7 @@ service cloud.firestore {
        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])))
      && request.resource.data.players is list && (
       (!(me() in resource.data.players) && resource.data.players.size() < 4
-       && request.resource.data.players == resource.data.players + [me()])
+       && request.resource.data.players == resource.data.players.concat([me()]))
       || (me() in resource.data.players && me() != resource.data.owner
        && request.resource.data.players == resource.data.players.removeAll([me()]))
      ))
@@ -118,7 +118,7 @@ service cloud.firestore {
     && request.resource.data.createdAt == request.time;
    allow update: if signed() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
     && request.resource.data.players is list && (
-     (!(me() in resource.data.players) && resource.data.players.size() < 4 && request.resource.data.players == resource.data.players + [me()])
+     (!(me() in resource.data.players) && resource.data.players.size() < 4 && request.resource.data.players == resource.data.players.concat([me()]))
      || (me() in resource.data.players && resource.data.players.size() > 1 && request.resource.data.players == resource.data.players.removeAll([me()]))
     );
    allow delete: if signed() && resource.data.players == [me()];
