@@ -7,6 +7,7 @@ import de.balaz.klaber.KlaberRules.*;
 final class OnlineGame {
  final List<List<Card>> hands=new ArrayList<>();
  final List<Card> trick=new ArrayList<>(),lastTrick=new ArrayList<>();
+ final List<Map<String,Object>> history=new ArrayList<>(),bidHistory=new ArrayList<>();
  int lastLeader=0;
  final List<List<Meld>> melds=new ArrayList<>();
  final boolean[] declared=new boolean[4], bella=new boolean[4], eligible=new boolean[4];
@@ -33,7 +34,7 @@ final class OnlineGame {
   if(p<0||p>3||ended)throw new IllegalArgumentException("Spiel beendet");
   if(!bids.finished()){
    if(!kind.equals("B"))throw new IllegalArgumentException("Reizphase");
-   bids.bid(p,value);call(p,value==0?"Passe":new String[]{"Eichel","Blatt","Schellen","Herz"}[value-1]);
+   bids.bid(p,value);Map<String,Object> bidEntry=new HashMap<>();bidEntry.put("seat",p);bidEntry.put("value",value);bidHistory.add(bidEntry);call(p,value==0?"Passe":new String[]{"Eichel","Blatt","Schellen","Herz"}[value-1]);
    if(bids.finished()){
     if(bids.redeal()){ended=true;redeal=true;return;}
     trump=bids.trump();kontra=new KlaberKontra(bids.winner()%2);deal.finish(0);
@@ -54,7 +55,9 @@ final class OnlineGame {
   Card c=find(hands.get(p),value);current.play(p,c,hands.get(p));trick.add(c);
   if(current.complete()){
    lastWinner=current.winner();lastLeader=leader;lastTrick.clear();lastTrick.addAll(trick);tricks++;
-   score[lastWinner%2]+=current.points()+(tricks==8?10:0);
+   int trickPoints=current.points()+(tricks==8?10:0);score[lastWinner%2]+=trickPoints;
+   Map<String,Object> entry=new HashMap<>();entry.put("leader",leader);entry.put("winner",lastWinner);entry.put("points",trickPoints);
+   List<Integer> ids=new ArrayList<>();for(Card card:lastTrick)ids.add(id(card));entry.put("cards",ids);history.add(entry);
    if(tricks==1){
     List<Meld> a=new ArrayList<>(),b=new ArrayList<>();
     for(int i=0;i<4;i++)(i%2==0?a:b).addAll(melds.get(i));
@@ -81,6 +84,7 @@ final class OnlineGame {
   m.put("turn",turn());m.put("ended",ended);m.put("redeal",redeal);
   m.put("bidding",!bids.finished());m.put("bid",bids.highestBid());m.put("bidder",bids.winner());
   m.put("trump",trump==null?-1:trump.ordinal());m.put("leader",leader);m.put("tricks",tricks);
+  m.put("history",new ArrayList<>(history));m.put("bidHistory",new ArrayList<>(bidHistory));
   m.put("callSeat",callSeat);m.put("callText",callText);m.put("callSeq",callSeq);
   m.put("lastLeader",lastLeader);List<Integer> previous=new ArrayList<>();for(Card c:lastTrick)previous.add(id(c));m.put("lastTrick",previous);
   m.put("winner",lastWinner);m.put("level",kontra==null?0:kontra.level());
