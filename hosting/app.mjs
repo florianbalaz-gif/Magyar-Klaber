@@ -6,12 +6,19 @@ const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a5
 const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>Promise.resolve().then(fn).catch(showError);return b;}
 function actions(...items){let a=el('div',null,'actions');a.append(...items);return a;}
-function showError(e){let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=e?.message||String(e);}
+function showError(e){
+ let messages={'auth/unauthorized-domain':'Google-Anmeldung für diese Web-Adresse noch nicht freigegeben. Du kannst die APK herunterladen oder gegen KI spielen.',
+ 'auth/popup-blocked':'Das Anmeldefenster wurde vom Browser blockiert. Erlaube Pop-ups für diese Seite und versuche es erneut.',
+ 'auth/popup-closed-by-user':'Das Anmeldefenster wurde geschlossen.',
+ 'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
+ let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
 function clean(){for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
  clean();root.replaceChildren();
  let panel=el('section',null,'panel');panel.append(el('h2','Spielen'),el('p','Vier Plätze, zwei Teams. Web und Android spielen am selben Tisch.'));
  panel.append(actions(button('Gegen 3 KI spielen',()=>startOffline()),ready&&user?button('Privaten Tisch erstellen',()=>create(false)):button('Mit Google anmelden',login)));
+ let apk=el('a','Android-APK herunterladen','button');apk.href='https://github.com/florianbalaz-gif/Magyar-Klaber/releases/latest/download/Magyar-Klaber.apk';
+ panel.append(actions(apk));
  if(ready&&user){
   let name=el('input');name.placeholder='Spielername';name.value=profile?.name||user.displayName||'Spieler';
   panel.append(actions(name,button('Profil speichern',()=>saveProfile(name.value))));
@@ -24,7 +31,10 @@ function home(){
  panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html';})));
  root.append(panel);
 }
-async function login(){if(!ready)throw Error('Firebase ist derzeit nicht erreichbar.');await Auth.signInWithPopup(auth,new Auth.GoogleAuthProvider());}
+async function login(){
+ if(!ready)throw Error('Firebase ist derzeit nicht erreichbar.');
+ await Auth.signInWithPopup(auth,new Auth.GoogleAuthProvider());
+}
 const ref=(...p)=>F.doc(db,...p);
 const table=id=>ref('klaberTables',id),state=id=>ref('klaberTables',id,'private','state');
 async function saveProfile(value){
