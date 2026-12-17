@@ -26,6 +26,12 @@ const {readFileSync}=require('node:fs');
  await assertFails(setDoc(doc(guest,'klaberTables','new','guests','alice'),{name:'Fake'}));
  await assertFails(setDoc(doc(guest,'klaberProfiles','guest'),{name:'Max',nameLower:'max',photo:'',lastSeen:serverTimestamp()}));
  await assertFails(getDoc(doc(anon,'klaberTables','new','guests','guest')));
+ const reaction=doc(guest,'klaberTables','new','reactions','guest');
+ await assertSucceeds(setDoc(reaction,{value:6,at:serverTimestamp()}));
+ await assertFails(setDoc(reaction,{value:8,at:serverTimestamp()}));
+ await assertFails(setDoc(doc(guest,'klaberTables','new','reactions','alice'),{value:0,at:serverTimestamp()}));
+ await assertFails(setDoc(doc(a,'klaberTables','new','reactions','alice'),{value:9,at:serverTimestamp()}));
+ await assertSucceeds(getDoc(doc(a,'klaberTables','new','reactions','guest')));
  console.log('Firestore table join tests passed');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
