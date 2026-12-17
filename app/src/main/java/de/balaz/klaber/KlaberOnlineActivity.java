@@ -18,7 +18,8 @@ public class KlaberOnlineActivity extends Activity {
  KlaberMusic music; GameAudio audio; int lastCallSeq=-1,lastTricks=-1,lastPlayed=-1;boolean dealShown,celebrated;
  String lastCallText="";int lastCallSeat=-1;long callTime;
  FirebaseFirestore db; KlaberAuth auth; String uid,roomId,page="",pendingInvite;
- LinearLayout column; ListenerRegistration roomListener,viewListener,requestsListener;
+ LinearLayout column; ListenerRegistration roomListener,viewListener;
+ final Map<String,ListenerRegistration> commandListeners=new HashMap<>();
  DocumentSnapshot room; Map<String,Object> view; boolean host,processing,sendBusy;
  final Map<String,Map<String,Object>> profiles=new HashMap<>();
  final int cream=0xfff4dfae,green=0xff103c32;
@@ -209,7 +210,8 @@ public class KlaberOnlineActivity extends Activity {
  void detach(){
   if(roomListener!=null){roomListener.remove();roomListener=null;}
   if(viewListener!=null){viewListener.remove();viewListener=null;}
-  if(requestsListener!=null){requestsListener.remove();requestsListener=null;}
+  for(ListenerRegistration listener:commandListeners.values())listener.remove();
+  commandListeners.clear();
  }
  @Override protected void onResume(){super.onResume();
   float volume=GameAudio.volume(this,"music");music.volume(volume);if(volume>0)music.start();if(db!=null) pulse();
@@ -231,9 +233,15 @@ public class KlaberOnlineActivity extends Activity {
     if(viewListener==null)viewListener=table(id).collection("views").document(uid).addSnapshotListener((v,err)->{
      if(err!=null){error(err);return;}if(v!=null&&v.exists()){view=v.getData();sendBusy=false;renderTable();}
     });
-    if(host&&requestsListener==null)requestsListener=table(id).collection("commands").addSnapshotListener(MetadataChanges.INCLUDE,(q,err)->{
-     if(err!=null){error(err);return;}if(q!=null)for(DocumentSnapshot cmd:q.getDocuments())if(!cmd.getMetadata().hasPendingWrites())process(id,cmd.getId());
-    });
+    if(host)for(String player:seats){
+     if(player.equals(uid)||commandListeners.containsKey(player))continue;
+     ListenerRegistration listener=table(id).collection("commands").document(player)
+       .addSnapshotListener(MetadataChanges.INCLUDE,(cmd,err)->{
+        if(err!=null){msg("Spielzug-Abonnement: "+err.getMessage());return;}
+        if(cmd!=null&&cmd.exists()&&!cmd.getMetadata().hasPendingWrites())process(id,player);
+       });
+     commandListeners.put(player,listener);
+    }
    }
    renderTable();
   });
@@ -443,11 +451,31 @@ public class KlaberOnlineActivity extends Activity {
   }).addOnFailureListener(this::error);
  }
  void send(String kind,int value){
-  if(sendBusy||roomId==null)return;sendBusy=true;
+  if(sendBusy||roomId==null)return;
+  sendBusy=true;
+  if(host){sendAsHost(roomId,kind,value);return;}
   Map<String,Object> m=new HashMap<>();m.put("kind",kind);m.put("value",value);
   table(roomId).collection("commands").document(uid).set(m).addOnSuccessListener(v->{
    sendBusy=false;
-  }).addOnFailureListener(e->{sendBusy=false;error(e);});
+  }).addOnFailureListener(e->{sendBusy=false;msg("Spielzug konnte nicht gesendet werden: "+e.getMessage());});
+ }
+ void sendAsHost(String id,String kind,int value){
+  // The host can validate and publish its own move in one transaction.
+  // Avoid a second write to the single-use command document.
+  db.runTransaction(tx->{
+   DocumentSnapshot r=tx.get(table(id)),st=tx.get(state(id));
+   if(!r.exists()||!st.exists()||!uid.equals(r.getString("owner"))
+      ||!"playing".equals(r.getString("status")))throw new IllegalStateException("Tisch nicht verfügbar.");
+   Map<String,Object> data=st.getData();List<String> seats=(List<String>)data.get("seats");
+   int p=seats.indexOf(uid);
+   if(p<0)throw new IllegalStateException("Kein Platz am Tisch.");
+   OnlineGame g=replay(data);g.action(p,kind,value);g.automatic();
+   List<String> events=new ArrayList<>((List<String>)data.get("events"));
+   events.add(p+"|"+kind+"|"+value);
+   tx.update(state(id),"events",events);publish(tx,id,g,seats);return null;
+  }).addOnSuccessListener(v->{sendBusy=false;}).addOnFailureListener(e->{
+   sendBusy=false;msg("Spielzug des Tischleiters konnte nicht übernommen werden: "+e.getMessage());
+  });
  }
  void process(String id,String player){
   DocumentReference command=table(id).collection("commands").document(player);
