@@ -1,4 +1,4 @@
 {
  "firestore": {"rules":"firestore.rules"},
- "hosting": {"public":"hosting","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"/invite","destination":"/index.html"}]}
+ "hosting": {"public":"hosting","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"/invite","destination":"/invite.html"}]}
 }

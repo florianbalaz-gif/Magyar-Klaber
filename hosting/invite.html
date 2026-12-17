@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#103c32">
+<title>Einladung · Magyar Kláber</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><span class="crest">♥</span><div><h1>Magyar Kláber</h1><small>Einladung zum Spieltisch</small></div></header>
+<main>
+<section class="panel">
+<h2>Du bist eingeladen</h2>
+<p>Wähle, wie du am Tisch mitspielen möchtest.</p>
+<p id="code" class="status"></p>
+<div class="invite-options">
+<a class="button" id="web" href="/">Im Browser spielen</a>
+<a class="button" id="android" hidden>Android-App öffnen</a>
+<a class="button" id="download" href="https://github.com/florianbalaz-gif/Magyar-Klaber/releases/latest/download/Magyar-Klaber.apk">Android-App herunterladen</a>
+<a class="button" href="/rules.html">Spielregeln ansehen</a>
+</div>
+<details class="rules-inline"><summary>Spielregeln direkt ansehen</summary>
+<p>Vier Spieler bilden zwei Teams. Partner sitzen gegenüber. Beim Reizen gilt Eichel, Blatt, Schellen, Herz.</p>
+<p>Bediene die ausgespielte Farbe. Fehlt sie, musst du Trumpf spielen, falls du welchen hast.</p>
+<p>Trumpf-Ober zählt 20 Punkte und ist die stärkste Karte. Danach folgen Trumpf-9, Ass, 10, König, Unter, 8 und 7.</p>
+<p>Terz zählt 20, Quart 50 und Quint 100 Punkte. Bella mit Trumpf-König und Trumpf-Ober zählt 20 Punkte. Kontra erhöht den Spielwert.</p>
+<a class="button" id="fullrules" href="/rules.html">Alle Regeln und Kartenpunkte</a>
+</details>
+<p><small>Im Browser und in der Android-App verwendest du denselben Tischcode. Für Online-Spiele ist eine Google-Anmeldung erforderlich.</small></p>
+</section>
+</main><footer>Magyar Kláber · BALAZ</footer>
+<script>
+const id=new URLSearchParams(location.search).get('table');
+const valid=id&&/^[A-Za-z0-9]{20}$/.test(id);
+if(valid){
+ document.getElementById('code').textContent='Tischcode · '+id;
+ document.getElementById('web').href='/?table='+encodeURIComponent(id);
+ document.getElementById('fullrules').href='/rules.html?table='+encodeURIComponent(id);
+ const a=document.getElementById('android');a.href='klaber://join?table='+encodeURIComponent(id);a.hidden=false;
+}else{
+ document.getElementById('code').textContent='Kein gültiger Tischcode in diesem Link.';
+ document.getElementById('web').textContent='Zur Web-App';
+}
+</script>
+</body></html>

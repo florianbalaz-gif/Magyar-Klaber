@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#103c32">
+<title>Spielregeln · Magyar Kláber</title><link rel="stylesheet" href="/style.css"></head>
+<body><header><span class="crest">♥</span><div><h1>Spielregeln</h1><small>Magyar Kláber</small></div></header>
+<main>
+<nav class="actions"><a class="button" href="/" id="back">Zur Web-App</a><a class="button" id="invite" hidden>Zur Einladung</a></nav>
+<section class="panel"><h2>Tisch und Ziel</h2><p>Vier Spieler bilden zwei Teams. Die Partner sitzen gegenüber. Gespielt wird mit 32 Karten in Eichel, Blatt, Schellen und Herz. Die Teams sammeln Stichpunkte und Meldungen.</p></section>
+<section class="panel"><h2>Reizen</h2><p>Jeder erhält zunächst fünf Karten. Reihum wird gepasst oder eine höhere Farbe gereizt. Die Reihenfolge lautet 1 Eichel, 2 Blatt, 3 Schellen, 4 Herz. Das höchste Gebot bestimmt Trumpf. Passen alle, wird neu gegeben. Danach erhält jeder drei weitere Karten.</p></section>
+<section class="panel"><h2>Rangfolge und Punkte</h2><p>Von der stärksten zur schwächsten Karte.</p>
+<h3>Normal</h3><div id="normal" class="rank-list"></div>
+<h3>Trumpf</h3><div id="trump" class="rank-list"></div>
+<p>Der Trumpf-Ober ist die stärkste Karte und zählt 20 Punkte.</p></section>
+<section class="panel"><h2>Stiche spielen</h2><p>Die ausgespielte Farbe muss bedient werden, wenn du sie besitzt. Fehlt sie, musst du vorhandenen Trumpf spielen. Fehlt auch Trumpf, darfst du eine beliebige Karte legen. Der stärkste Trumpf gewinnt. Ohne Trumpf gewinnt die höchste Karte der ausgespielten Farbe. Der Gewinner spielt den nächsten Stich aus.</p></section>
+<section class="panel"><h2>Terz, Quart und Quint</h2><p>Eine Folge besteht aus aufeinanderfolgenden Karten derselben Farbe. Melde sie beim ersten Ausspielen. Terz zählt 20 Punkte, Quart 50 Punkte, Quint und längere Folgen 100 Punkte. Das Team mit der höchsten Meldung erhält die Punkte seiner gemeldeten Folgen. Bei gleicher Länge entscheidet die höhere Folge, danach die Farbe mit Trumpf als höchster Farbe.</p></section>
+<section class="panel"><h2>Bella</h2><p>Wer König und Ober der Trumpffarbe besitzt, kann Bella ausrufen. Bella bringt 20 Punkte und kann während der Runde gemeldet werden.</p></section>
+<section class="panel"><h2>Kontra</h2><p>Das gegnerische Team kann Kontra rufen. Danach können die Teams abwechselnd Rekontra, Subkontra und Hirschkontra rufen. Der Spielwert steigt auf ×2, ×4, ×8 und ×16.</p></section>
+<section class="panel"><h2>Abrechnung</h2><p>Jeder Stich bringt die Punkte seiner Karten. Der letzte Stich zählt zusätzlich 10 Punkte. Stichpunkte, gültige Meldungen und Bella werden addiert und mit dem Spielwert multipliziert.</p></section>
+</main><footer>Magyar Kláber · BALAZ</footer>
+<script>
+const names=['Ass','10','König','Ober','Unter','9','8','7'];
+function ranks(id,labels,points){const root=document.getElementById(id);labels.forEach((n,i)=>{let t=document.createElement('div');let b=document.createElement('strong');b.textContent=(i+1)+'. '+n;let p=document.createElement('small');p.textContent=points[i]+' Pkt.';t.append(b,p);root.append(t);});}
+ranks('normal',names,[11,10,4,3,2,0,0,0]);
+ranks('trump',['Ober','9','Ass','10','König','Unter','8','7'],[20,14,11,10,4,2,0,0]);
+const id=new URLSearchParams(location.search).get('table');
+if(id&&/^[A-Za-z0-9]{20}$/.test(id)){let a=document.getElementById('invite');a.href='/invite.html?table='+encodeURIComponent(id);a.hidden=false;document.getElementById('back').href='/?table='+encodeURIComponent(id);}
+</script></body></html>

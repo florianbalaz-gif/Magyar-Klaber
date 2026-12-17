@@ -21,6 +21,7 @@ function home(){
   let saved=localStorage.getItem('table:'+user.uid);if(saved)panel.append(actions(button('Gespeicherten Tisch öffnen',()=>watch(saved))));
   panel.append(actions(button('Abmelden',()=>Auth.signOut(auth))));
  }else if(!ready)panel.append(el('p','Online-Verbindung wird vorbereitet oder ist derzeit nicht verfügbar. KI-Spiel ist lokal möglich.','status'));
+ panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html';})));
  root.append(panel);
 }
 async function login(){if(!ready)throw Error('Firebase ist derzeit nicht erreichbar.');await Auth.signInWithPopup(auth,new Auth.GoogleAuthProvider());}
@@ -187,7 +188,10 @@ function render(){
   let panel=el('section',null,'panel');panel.append(el('p',room.players.length+' / 4 Spieler · Partner sitzen gegenüber'));
   a.forEach((p,i)=>{if(!p)panel.append(actions(button('Platz '+(i+1)+' wählen',()=>moveSeat(i))));});
   let code=el('input');code.readOnly=true;code.value=roomId;
-  panel.append(actions(code,button('Einladungslink kopieren',()=>navigator.clipboard.writeText(location.origin+'/?table='+roomId))));
+  let link=location.origin+'/invite.html?table='+encodeURIComponent(roomId);
+  let whatsapp=el('a','Über WhatsApp einladen','button');whatsapp.href='https://wa.me/?text='+encodeURIComponent('Komm an meinen Magyar Kláber Tisch! '+link);whatsapp.target='_blank';whatsapp.rel='noopener';
+  panel.append(actions(code,button('Einladungslink kopieren',()=>navigator.clipboard.writeText(link)),whatsapp));
+  panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html?table='+encodeURIComponent(roomId);})));
   if(room.owner===user.uid)panel.append(actions(button('Spiel starten · freie Plätze mit KI',()=>startGame()),el('small','Tischleitung muss geöffnet bleiben.')));
   panel.append(actions(button('Tisch verlassen',leave)));root.append(panel);return;
  }
