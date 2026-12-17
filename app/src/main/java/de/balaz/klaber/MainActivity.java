@@ -75,8 +75,9 @@ public class MainActivity extends Activity {
   }
   button("Mit 3 KI spielen",this::start);
   button("Spielregeln",()->startActivity(new android.content.Intent(this,RulesActivity.class)));
+  button("Die Geschichte des Kláber",()->startActivity(new android.content.Intent(this,HistoryActivity.class)));
   button("Einstellungen",this::settings);
-  label("V2.16 · Magyar Kláber");signature();
+  label("V2.20 · Magyar Kláber");signature();
  }
  @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
  @Override protected void onDestroy(){music.stop();if(audio!=null)audio.close();gameHandler.removeCallbacksAndMessages(null);if(lobby!=null)lobby.close();super.onDestroy();}

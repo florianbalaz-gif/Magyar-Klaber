@@ -35,7 +35,8 @@ function home(){
   let saved=localStorage.getItem('table:'+user.uid);if(saved)panel.append(actions(button('Gespeicherten Tisch öffnen',()=>watch(saved))));
   panel.append(actions(button('Abmelden',()=>Auth.signOut(auth))));
  }else if(!ready)panel.append(el('p','Online-Verbindung wird vorbereitet oder ist derzeit nicht verfügbar. KI-Spiel ist lokal möglich.','status'));
- panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html';})));
+ panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html';}),
+  button('Die Geschichte des Kláber',()=>{location.href='/geschichte.html';})));
  root.append(panel);
 }
 let loginPending=false;
