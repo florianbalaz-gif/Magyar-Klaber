@@ -1,7 +1,7 @@
 import {replay,suits,ranks,leadingSeat} from './engine.mjs';
 const root=document.querySelector('#app');
 let guestName='',user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
-const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,shownTrick=null,trickTimer=null;
+const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,lastScores=null,shownTrick=null,trickTimer=null;
 const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a52c3b'];
 const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>{try{Promise.resolve(fn()).catch(showError);}catch(e){showError(e);}};return b;}
@@ -15,7 +15,7 @@ function showError(e){
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  if(e?.code==='permission-denied')e=Error('Firebase-Berechtigung verweigert ('+e.code+').');
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
-function clean(){for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
+function clean(){lastScores=null;for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
  clean();document.body.classList.remove('game-mode');root.replaceChildren();
  let hero=el('section',null,'cafe-hero');
@@ -394,9 +394,11 @@ function render(){
  let seats=offline?['local','bot:1','bot:2','bot:3']:view.seats,my=offline?0:seats.indexOf(user.uid);
  if(my<0)return;
  if(!offline)loadNames(seats);
+ let displayedScores=shownTrick&&lastScores?lastScores:view.scores;
+ if(!shownTrick)lastScores=[...view.scores];
  let score=el('div',null,'score');
   let phase=el('div',null,'phase');phase.append(el('small','SPIELPHASE'),el('h2',view.ended?'Runde beendet':view.bidding?'Reizen':'Spiel'));
-  let points=el('div',null,'score-points');points.append(el('small','PUNKTE'),el('strong',view.scores[my%2]+' : '+view.scores[1-my%2]));
+  let points=el('div',null,'score-points');points.append(el('small','PUNKTE'),el('strong',displayedScores[my%2]+' : '+displayedScores[1-my%2]));
   score.append(phase,points);root.append(score);
  let info=el('div',null,'game-info');
  if(view.trump>=0){let trump=el('span',null,'trump-info');trump.append(suitIcon(view.trump),el('span','Trumpf · '+suits[view.trump]));info.append(trump);
