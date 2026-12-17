@@ -2,6 +2,9 @@ import {replay,suits,ranks,leadingSeat} from './engine.mjs';
 const root=document.querySelector('#app');
 let guestName='',user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
 const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,lastScores=null,shownTrick=null,trickTimer=null;
+let playFrame=null,frameTimer=null,playedCount=null,animating=false,frameTarget=0;
+const reactionIcons=['😂','👍','😮','😎','👏','❤️','🍻','🖕','💩'];
+let reactions=new Map(),reactionTimer=null,lastReactionAt=0;
 const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a52c3b'];
 const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>{try{Promise.resolve(fn()).catch(showError);}catch(e){showError(e);}};return b;}
@@ -15,7 +18,7 @@ function showError(e){
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  if(e?.code==='permission-denied')e=Error('Firebase-Berechtigung verweigert ('+e.code+').');
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
-function clean(){lastScores=null;for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
+function clean(){clearTimeout(frameTimer);frameTimer=null;playFrame=null;playedCount=null;animating=false;frameTarget=0;clearTimeout(reactionTimer);reactions.clear();lastScores=null;for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
  clean();document.body.classList.remove('game-mode');root.replaceChildren();
  let hero=el('section',null,'cafe-hero');
@@ -208,9 +211,39 @@ async function moveSeat(i){
   a[a.indexOf(user.uid)]='';a[i]=user.uid;tx.update(r,{seatOrder:a});
  });
 }
+function scheduleReactionExpiry(){
+ clearTimeout(reactionTimer);if(!reactions.size)return;
+ let next=Math.min(...[...reactions.values()].map(r=>r.until));
+ reactionTimer=setTimeout(()=>{
+  for(let [key,r] of reactions)if(r.until<=Date.now())reactions.delete(key);
+  if(roomId||offline)render();scheduleReactionExpiry();
+ },Math.max(30,next-Date.now()+10));
+}
+function showReaction(p,value,at=Date.now()){
+ if(!Number.isInteger(value)||value<0||value>=reactionIcons.length||at+3500<=Date.now())return;
+ reactions.set(p,{value,until:at+3500});scheduleReactionExpiry();
+}
+async function sendReaction(value){
+ if(Date.now()-lastReactionAt<2200)return;
+ lastReactionAt=Date.now();
+ if(offline){showReaction('local',value);render();return;}
+ if(!roomId||!user)return;
+ await F.setDoc(ref('klaberTables',roomId,'reactions',user.uid),{value,at:F.serverTimestamp()});
+}
+function reactionPicker(){
+ let box=el('details',null,'reaction-picker');box.append(el('summary','😊 Reagieren'));
+ let choices=el('div',null,'reaction-choices');
+ reactionIcons.forEach((icon,i)=>{let b=button(icon,async()=>{await sendReaction(i);box.open=false;});b.title='Reaktion '+icon;b.setAttribute('aria-label','Reaktion '+icon);choices.append(b);});
+ box.append(choices);return box;
+}
 function watch(id){
  clean();lastCall=-1;lastTricks=-1;roomId=id;if(!user.isAnonymous)localStorage.setItem('table:'+user.uid,id);root.replaceChildren(el('p','Tisch wird geladen …'));
  let commandStops=new Map(),viewStop=null;
+ stops.push(F.onSnapshot(F.collection(db,'klaberTables',id,'reactions'),snap=>{
+  if(roomId!==id)return;
+  for(let d of snap.docs){let r=d.data(),at=r.at?.toMillis();if(at)showReaction(d.id,r.value,at);}
+  if(view||room?.status==='waiting')render();
+ },()=>{}));
  stops.push(()=>{for(let s of commandStops.values())s();if(viewStop)viewStop();});
  stops.push(F.onSnapshot(table(id),s=>{
   if(roomId!==id)return;
@@ -266,7 +299,7 @@ async function leave(){
  if(room.owner===user.uid){
   if(!confirm('Tisch für alle schließen?'))return;
   let batch=F.writeBatch(db);for(let p of room.players){batch.delete(ref('klaberTables',id,'views',p));batch.delete(ref('klaberTables',id,'commands',p));}
-  for(let p of room.players)batch.delete(ref('klaberTables',id,'guests',p));
+  for(let p of room.players){batch.delete(ref('klaberTables',id,'guests',p));batch.delete(ref('klaberTables',id,'reactions',p));}
   batch.delete(state(id));batch.delete(table(id));await batch.commit();
  }else{
   await F.runTransaction(db,async tx=>{let r=table(id),s=await tx.get(r),t=s.data();
@@ -276,6 +309,7 @@ async function leave(){
   });
  }
  if(user.isAnonymous){try{await F.deleteDoc(guestRef(id));}catch{}}
+ try{await F.deleteDoc(ref('klaberTables',id,'reactions',user.uid));}catch{}
  localStorage.removeItem('table:'+user.uid);home();
 }
 function startOffline(){
@@ -332,6 +366,7 @@ function tableVisual(seats,v,my){
   let img=el('img');let photo=p===user?.uid?profile?.photo:photos.get(p);img.src=photo&&!photo.startsWith('avatar:')?'data:image/jpeg;base64,'+photo:'assets/player_'+avatar(p,i)+'.webp';s.append(img,el('div',playerName(p,i),'seat-name'));
   if(v){s.append(el('small',i%2===0?'Dein Team':'Gegner','seat-team'));}
   if(v?.bidder===((i+my)%4)&&v.trump>=0){let mark=el('span',null,'trump-mark');mark.title='Trumpf gewählt: '+suits[v.trump];mark.append(suitIcon(v.trump));s.append(mark,el('small','Trumpf gewählt','trump-seat-label'));}
+  let reaction=reactions.get(p);if(reaction&&reaction.until>Date.now())s.append(el('span',reactionIcons[reaction.value],'seat-reaction'));
   t.append(s);
  }
  let leading=v?(v.visual?v.winner:leadingSeat(v.table,v.leader,v.trump)):-1;
@@ -348,6 +383,46 @@ function tableVisual(seats,v,my){
   }
   wrap.append(card(v.table[j]));t.append(wrap);
  }return t;
+}
+function syncPlayFrames(){
+ if(!view||!Array.isArray(view.history))return;
+ let history=view.history, current=view.table.length===4?[]:view.table;
+ let target=history.length*4+current.length;
+ if(playedCount===null){playedCount=target;return;}
+ if(target<playedCount||animating&&target<frameTarget){
+  clearTimeout(frameTimer);animating=false;playFrame=null;playedCount=target;return;
+ }
+ if(animating||target===playedCount)return;
+ animating=true;frameTarget=target;
+ const step=()=>{
+  if(playedCount>=frameTarget){
+   animating=false;playFrame=null;frameTimer=null;if(view)render();return;
+  }
+  let index=playedCount++, h=Math.floor(index/4), n=index%4+1;
+  let entry=view.history[h], cards=entry?entry.cards:view.table;
+  if(!cards||cards.length<n){animating=false;playFrame=null;playedCount=frameTarget;if(view)render();return;}
+  playFrame={table:cards.slice(0,n),leader:entry?entry.leader:view.leader,
+   visual:n===4&&!!entry,winner:entry?.winner??-1,points:entry?.points??0};
+  if(n===4&&!muted){snapSound.currentTime=0;snapSound.play().catch(()=>{});}
+  render();frameTimer=setTimeout(step,n===4?1450:520);
+ };
+ frameTimer=setTimeout(step,30);
+}
+function showTrickHistory(v,seats){
+ let dialog=el('dialog',null,'trick-dialog history-dialog');
+ dialog.append(el('h2','Stichübersicht'),el('p','Kartenpunkte je Stich, einschließlich der 10 Punkte für den letzten Stich.'));
+ let list=el('div',null,'history-tricks');
+ (v.history||[]).forEach((h,i)=>{
+  let row=el('section',null,'history-trick');
+  row.append(el('h3','Stich '+(i+1)),el('p',playerName(seats[h.winner],h.winner)+' · '+h.points+' Punkte','winner'));
+  let cards=el('div',null,'trick-cards');
+  h.cards.forEach((c,j)=>{
+   let p=(h.leader+j)%4, item=el('div',null,'trick-card');
+   item.append(card(c),el('small',playerName(seats[p],p)));cards.append(item);
+  });row.append(cards);list.append(row);
+ });
+ dialog.append(list,button('Schließen',()=>dialog.close()));
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
 }
 function showLastTrick(v,seats,my){
  let dialog=el('dialog',null,'trick-dialog');
@@ -379,15 +454,17 @@ function render(){
    let n=el('input');n.value=guestName;n.placeholder='Gastname';
    panel.append(actions(n,button('Gastname ändern',()=>saveGuestName(n.value))));
   }else if(room.owner===user.uid)panel.append(actions(button('Online-Spieler einladen',showOnline)));
+  panel.append(reactionPicker());
   panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html?table='+encodeURIComponent(roomId);})));
   if(room.owner===user.uid)panel.append(actions(button('Spiel starten · freie Plätze mit KI',()=>startGame()),el('small','Tischleitung muss geöffnet bleiben.')));
   panel.append(actions(button('Tisch verlassen',leave)));root.append(panel);return;
  }
  if(!view){root.append(el('p','Spielstand wird geladen …'));return;}
  if(!muted&&view.callSeq>0&&view.callSeq!==lastCall){try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(view.callText));}catch{}}
- if(!muted&&lastTricks>=0&&view.tricks>lastTricks){snapSound.currentTime=0;snapSound.play().catch(()=>{});}
+ if(!Array.isArray(view.history)&&!muted&&lastTricks>=0&&view.tricks>lastTricks){snapSound.currentTime=0;snapSound.play().catch(()=>{});}
  lastCall=view.callSeq;
- if(lastTricks>=0&&view.tricks>lastTricks&&view.lastTrick.length===4){
+ syncPlayFrames();
+ if(!Array.isArray(view.history)&&lastTricks>=0&&view.tricks>lastTricks&&view.lastTrick.length===4){
   shownTrick={table:[...view.lastTrick],leader:view.lastLeader,visual:true,winner:view.winner};
   clearTimeout(trickTimer);
   trickTimer=setTimeout(()=>{shownTrick=null;trickTimer=null;if(view)render();},1600);
@@ -396,8 +473,8 @@ function render(){
  let seats=offline?['local','bot:1','bot:2','bot:3']:view.seats,my=offline?0:seats.indexOf(user.uid);
  if(my<0)return;
  if(!offline)loadNames(seats);
- let displayedScores=shownTrick&&lastScores?lastScores:view.scores;
- if(!shownTrick)lastScores=[...view.scores];
+ let displayedScores=(shownTrick||animating||playFrame)&&lastScores?lastScores:view.scores;
+ if(!shownTrick&&!animating&&!playFrame)lastScores=[...view.scores];
  let score=el('div',null,'score');
   let phase=el('div',null,'phase');phase.append(el('small','SPIELPHASE'),el('h2',view.ended?'Runde beendet':view.bidding?'Reizen':'Spiel'));
   let points=el('div',null,'score-points');points.append(el('small','PUNKTE'),el('strong',displayedScores[my%2]+' : '+displayedScores[1-my%2]));
@@ -407,21 +484,26 @@ function render(){
   let chooser=el('span','Gewählt von: '+playerName(seats[view.bidder],view.bidder),'trump-chooser');
   info.append(chooser);}
  if(view.tricks>0)info.append(button('Letzter Stich',()=>showLastTrick(view,seats,my)));
+ if(view.history?.length)info.append(button('Stichübersicht · '+view.history.length,()=>showTrickHistory(view,seats)));
+ info.append(reactionPicker());
  root.append(info);
  let grid=el('div',null,'game-grid'),left=el('section',null,'table-area'),right=el('section',null,'panel game-controls');
- let tableView=shownTrick?{...view,...shownTrick}:view;
+ let tableView=playFrame?{...view,...playFrame}:shownTrick?{...view,...shownTrick}:view;
  left.append(tableVisual(seats,tableView,my));
- let leading=shownTrick?shownTrick.winner:leadingSeat(view.table,view.leader,view.trump);
- if(leading>=0&&!shownTrick){
+ let leading=tableView.visual?tableView.winner:leadingSeat(tableView.table,tableView.leader,tableView.trump);
+ if(leading>=0&&!tableView.visual){
   let lead=el('div','Im Stich vorne · '+playerName(seats[leading],leading),'lead-status');
   lead.setAttribute('aria-live','polite');left.append(lead);
  }
- if(shownTrick){
-  let notice=el('div','Stich für '+playerName(seats[shownTrick.winner],shownTrick.winner),'trick-notice');
+ if(tableView.visual){
+  let notice=el('div','Stich für '+playerName(seats[tableView.winner],tableView.winner)+(playFrame?' · '+playFrame.points+' Punkte':''),'trick-notice');
   left.append(notice);
  }
  grid.append(left,right);root.append(grid);
- if(shownTrick){right.append(el('p','Stich wird eingesammelt …','turn-status'));right.inert=true;return;}
+ if(playFrame||animating||shownTrick){
+  let actor=playFrame&&!playFrame.visual?(playFrame.leader+playFrame.table.length-1)%4:-1;
+  right.append(el('p',actor>=0?playerName(seats[actor],actor)+' spielt …':'Stich wird eingesammelt …','turn-status'));right.inert=true;return;
+ }
  if(view.ended){
   let won=(view.scores[my%2]>view.scores[1-my%2]);right.append(el('h3',view.redeal?'Neu geben':view.scores[0]===view.scores[1]?'Unentschieden':won?'Dein Team gewinnt!':'Gegnerteam gewinnt!'));
   if(!view.redeal){
@@ -436,6 +518,15 @@ function render(){
    call.append(el('small','Letzter Ruf'),el('strong',playerName(seats[view.callSeat],view.callSeat)+' · '+view.callText));
    right.append(call);
   }
+  if(view.bidding){
+   let bids=el('div',null,'bid-history');
+   for(let b of view.bidHistory||[]){
+    let label=playerName(seats[b.seat],b.seat)+' · '+(b.value?suits[b.value-1]:'Passe');
+    bids.append(el('span',label,b.value&&b.seat===view.bidder?'best-bid':''));
+   }
+   if(view.bid>0)bids.prepend(el('strong','Höchstes Gebot · '+playerName(seats[view.bidder],view.bidder)+' · '+suits[view.bid-1]));
+   if(bids.childNodes.length)right.append(bids);
+  }
   if(view.bidding&&view.turn===my){
    let bids=el('div',null,'bid-options');
    for(let i=view.bid+1;i<=4;i++)bids.append(button(i+' · '+suits[i-1],()=>send('B',i)));
@@ -446,7 +537,10 @@ function render(){
   if(view.canKontra)right.append(actions(button(['Kontra','Rekontra','Subkontra','Hirschkontra'][view.level],()=>send('K',0))));
   right.append(el('h3',view.bidding?'Deine Karten · Reizen':'Deine Karten'));
   if(view.bidding)right.append(el('p',view.hand.length+' Karten · Rest nach Trumpfwahl','hand-hint'));
-  let hand=el('div',null,'hand');view.hand.forEach((c,i)=>{
+  if(!view.bidding&&view.turn===my)right.append(el('p','Hervorgehobene Karten kannst du spielen.','hand-hint'));
+  let hand=el('div',null,'hand'+(view.bidding?' bidding-hand':''));
+  let cards=view.bidding?[...view.hand].sort((a,b)=>(a>>3)-(b>>3)||a%8-b%8):view.hand;
+  cards.forEach((c,i)=>{
    let tile=view.bidding?card(c):card(c,()=>send('P',c),!view.legal.includes(c));
    let offset=i-(view.hand.length-1)/2;tile.style.setProperty('--tilt',offset*1.1+'deg');tile.style.setProperty('--lift',Math.abs(offset)*.65+'px');hand.append(tile);
   });right.append(hand);
