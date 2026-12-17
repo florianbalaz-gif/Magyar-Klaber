@@ -11,6 +11,7 @@ function showError(e){
  'auth/popup-blocked':'Das Anmeldefenster wurde vom Browser blockiert. Erlaube Pop-ups für diese Seite und versuche es erneut.',
  'auth/popup-closed-by-user':'Das Anmeldefenster wurde geschlossen.',
  'auth/cancelled-popup-request':'Der Anmeldeversuch wurde abgebrochen. Tippe einmal auf „Mit Google anmelden“.',
+ 'auth/operation-not-allowed':'Gastzugang ist in Firebase noch nicht aktiviert.',
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  if(e?.code==='permission-denied')e=Error('Firebase-Berechtigung verweigert ('+e.code+').');
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
@@ -476,4 +477,4 @@ async function init(){
 }
 document.querySelector('#sound').onclick=()=>{muted=!muted;document.querySelector('#sound').textContent=muted?'♫':'♪';if(muted){music.pause();try{speechSynthesis.cancel();}catch{}}else music.play().catch(showError);};
 home();init();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261217-10').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261217-11').catch(()=>{});
