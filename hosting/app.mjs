@@ -293,7 +293,7 @@ async function loadNames(players){
   }catch{}
  }
 }
-function playerName(p,i){return p==='local'||p===user?.uid?'Du'+(user?.isAnonymous?' · GAST':''):p?.startsWith('bot:')?'KI '+(i===2?'Partner':i):p?names.get(p)||'Spieler':'Frei';}
+function playerName(p,i){return p==='local'||p===user?.uid? (user?.isAnonymous?guestName+' · GAST':'Du'):p?.startsWith('bot:')?'KI '+(i===2?'Partner':i):p?names.get(p)||'Spieler':'Frei';}
 function avatar(p,i){
  let photo=p===user?.uid?profile?.photo:photos.get(p);
  return photo?.startsWith('avatar:')?Number(photo.slice(7))%4:i%4;
@@ -364,7 +364,7 @@ function render(){
  document.body.classList.toggle('game-mode',!!view);
  root.replaceChildren();
  if(room?.status==='waiting'){
-  let a=order(room),my=a.indexOf(user.uid);if(my<0)my=0;
+  let a=order(room),my=a.indexOf(user.uid);if(my<0)my=0;loadNames(a);
   root.append(el('h2','Spieltisch'),tableVisual(a,null,my));
   let panel=el('section',null,'panel');panel.append(el('p',room.players.length+' / 4 Spieler · Partner sitzen gegenüber'));
   a.forEach((p,i)=>{if(!p)panel.append(actions(button('Platz '+(i+1)+' wählen',()=>moveSeat(i))));});
