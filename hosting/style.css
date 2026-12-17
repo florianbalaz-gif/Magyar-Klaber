@@ -36,3 +36,56 @@ input{min-width:0;background:#0d3027;color:var(--ink);border:1px solid #a98e51;b
 .rank-list small{display:block}.panel h3{margin-top:14px}
 
 .rules-inline{border:1px solid #a98e51;border-radius:12px;padding:12px;margin:16px 0}.rules-inline summary{cursor:pointer;font-weight:bold}
+/* The café table and printed cards share the Android artwork. */
+body{background:radial-gradient(ellipse at 50% 0%,#28583f 0%,#123b30 42%,#0d3027 100%);background-attachment:fixed}
+header{background:linear-gradient(110deg,#102d24,#183f30 55%,#102d24);border-bottom:1px solid #aa874b;box-shadow:0 3px 18px #071d1680}
+.crest{background:radial-gradient(circle,#285b3c,#102b22);box-shadow:inset 0 0 0 3px #15382b,0 0 12px #c79d4933}
+h1,h2,h3{letter-spacing:.015em;text-shadow:0 2px 3px #071a13}
+.cafe-hero{position:relative;margin:0 auto 18px;max-width:680px;padding:18px;border:1px solid #a68a48;border-radius:20px;background:linear-gradient(145deg,#244c36,#102f25);box-shadow:inset 0 0 0 3px #173a2b,0 10px 24px #071d164d}
+.hero-heading{text-align:center;padding:4px 0 14px}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.22em;color:#e3ba70}
+.hero-heading h2{font-size:clamp(28px,5vw,45px)}.hero-heading p{margin:5px 0 0;color:#e1cfa6}
+.table{box-shadow:0 5px 16px #04170e88;border:1px solid #9d713b}
+.seat{color:#ffe2a5;text-shadow:0 2px 4px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat img{width:48%;box-shadow:0 2px 5px #000a}
+.seat.s0{top:87%}.seat.s2{top:14%}
+.home-panel{max-width:680px;margin:12px auto;background:linear-gradient(145deg,#1d4b37,#12372a);box-shadow:0 8px 18px #071d164d}
+.home-panel .actions{gap:10px}
+button,.button{box-shadow:inset 0 1px 0 #f6d88c27,0 2px 5px #071b144a}
+.card{background:linear-gradient(135deg,#fff8e4,#ead6a8);border-color:#b28c48;box-shadow:0 3px 8px #0008}
+.hand .card:disabled{opacity:.82}
+.game-mode{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.game-mode header{flex:none;padding:7px 14px;justify-content:center;box-shadow:none;background:#103c32;border:0}
+.game-mode header .crest,.game-mode header small{display:none}
+.game-mode header h1{font-size:clamp(20px,4.7vw,30px);text-align:center}
+.game-mode header h1:after{content:" · Spiel"}
+.game-mode #sound{font-size:16px;padding:4px 9px;margin-left:8px}
+.game-mode footer{display:none}
+.game-mode main{width:100%;max-width:1050px;flex:1;min-height:0;display:flex;flex-direction:column;padding:0 10px max(5px,env(safe-area-inset-bottom));overflow:hidden}
+.game-mode .score{flex:none;justify-content:center;gap:12px;padding:1px 0}
+.game-mode .score h2{font-size:clamp(16px,3.8vw,23px)}
+.game-mode main>p{margin:2px 0 5px;text-align:center;font-size:clamp(13px,3.5vw,17px)}
+.game-mode .game-grid{flex:1;min-height:0;display:flex;gap:6px;flex-direction:column}
+.table-area{min-height:0;flex:1;container-type:size;display:grid;place-items:center}
+.table-area .table{width:min(100cqw,128cqh);max-width:100%;border-radius:8px}
+.game-controls{flex:none;margin:0;padding:7px 10px;background:linear-gradient(145deg,#1c4937,#12392c);max-height:48dvh;overflow:auto}
+.game-controls p,.game-controls h3{margin:2px 0;text-align:center}
+.game-controls p{font-size:clamp(13px,3.6vw,17px)}
+.game-controls h3{font-size:clamp(16px,4vw,21px)}
+.game-controls .actions{margin:4px 0;justify-content:center;gap:5px}
+.game-controls button{padding:6px 10px;font-size:clamp(12px,3.2vw,15px);border-radius:9px}
+.bid-options{display:flex;justify-content:center;gap:5px;flex-wrap:wrap;margin:5px 0}
+.game-controls .hand{flex-wrap:nowrap;align-items:center;gap:0;padding:8px 0 5px;isolation:isolate}
+.game-controls .hand .card{width:clamp(35px,10.5vw,82px);margin-left:clamp(-12px,-1.8vw,-4px);transform:translateY(var(--lift,0px)) rotate(var(--tilt,0deg));transform-origin:50% 90%}
+.game-controls .hand .card:first-child{margin-left:0}
+.game-controls .hand .card:not(:disabled):hover,.game-controls .hand .card:focus-visible{transform:translateY(-5px) rotate(0);z-index:5}
+.game-controls .hand .card:disabled{opacity:.8}
+.game-controls .hand .card:not(button){opacity:1}
+.game-controls .hand .corner{font-size:clamp(10px,2.7vw,17px)}
+@media(min-width:760px) and (min-height:480px){
+ .game-mode .game-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);align-items:stretch;gap:12px}
+ .game-controls{max-height:100%;align-self:center}
+}
+@media(max-height:500px){
+ .game-mode header{padding:2px 8px}.game-controls{max-height:47dvh;padding:3px 6px}
+ .game-controls .hand .card{width:clamp(28px,7dvh,55px)}.game-controls h3{font-size:14px}
+}

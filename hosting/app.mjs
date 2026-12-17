@@ -15,8 +15,11 @@ function showError(e){
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
 function clean(){for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
- clean();root.replaceChildren();
- let panel=el('section',null,'panel');panel.append(el('h2','Spielen'),el('p','Vier Plätze, zwei Teams. Web und Android spielen am selben Tisch.'));
+ clean();document.body.classList.remove('game-mode');root.replaceChildren();
+ let hero=el('section',null,'cafe-hero');
+ let heading=el('div',null,'hero-heading');heading.append(el('span','MAGYAR KARTENCAFÉ','eyebrow'),el('h2','Der Spieltisch'),el('p','Ungarisches Blatt · Vier Plätze · Zwei Teams'));
+ hero.append(heading,tableVisual(['local','bot:1','bot:2','bot:3'],null,0));root.append(hero);
+ let panel=el('section',null,'panel home-panel');panel.append(el('h2','Spielen'),el('p','Web und Android spielen am selben Tisch.'));
  panel.append(actions(button('Gegen 3 KI spielen',()=>startOffline()),ready&&user?button('Privaten Tisch erstellen',()=>create(false)):button('Mit Google anmelden',login)));
  let apk=el('a','Android-APK herunterladen','button');apk.href='https://github.com/florianbalaz-gif/Magyar-Klaber/releases/latest/download/Magyar-Klaber.apk';
  panel.append(actions(apk));
@@ -201,6 +204,7 @@ function tableVisual(seats,v,my){
  }return t;
 }
 function render(){
+ document.body.classList.toggle('game-mode',!!view);
  root.replaceChildren();
  if(room?.status==='waiting'){
   let a=order(room),my=a.indexOf(user.uid);if(my<0)my=0;
@@ -225,7 +229,7 @@ function render(){
  let score=el('div',null,'score');score.append(el('h2',view.ended?'Runde beendet':view.bidding?'Reizen':'Spiel'),
   el('strong',view.scores[my%2]+' : '+view.scores[1-my%2]));root.append(score);
  if(view.trump>=0)root.append(el('p','Trumpf: '+suits[view.trump]+' · gewählt von '+playerName(seats[view.bidder],view.bidder)));
- let grid=el('div',null,'game-grid'),left=el('section'),right=el('section',null,'panel');
+ let grid=el('div',null,'game-grid'),left=el('section',null,'table-area'),right=el('section',null,'panel game-controls');
  left.append(tableVisual(seats,view,my));grid.append(left,right);root.append(grid);
  if(view.ended){
   let won=(view.scores[my%2]>view.scores[1-my%2]);right.append(el('h3',view.redeal?'Neu geben':view.scores[0]===view.scores[1]?'Unentschieden':won?'Dein Team gewinnt!':'Gegnerteam gewinnt!'));
@@ -235,14 +239,18 @@ function render(){
   right.append(el('p',view.turn===my?'Du bist am Zug':'Am Zug: '+playerName(seats[view.turn],view.turn)));
   if(view.callSeq>0)right.append(el('p',view.callText));
   if(view.bidding&&view.turn===my){
-   for(let i=view.bid+1;i<=4;i++)right.append(actions(button(suits[i-1],()=>send('B',i))));
-   right.append(actions(button('Passen',()=>send('B',0))));
+   let bids=el('div',null,'bid-options');
+   for(let i=view.bid+1;i<=4;i++)bids.append(button(i+' · '+suits[i-1],()=>send('B',i)));
+   bids.append(button('Passen',()=>send('B',0)));right.append(bids);
   }
   if(view.canMeld)right.append(actions(button('Terz / Quart / Quint melden',()=>send('D',0))));
   if(view.canBella)right.append(actions(button('Bella!',()=>send('E',0))));
   if(view.canKontra)right.append(actions(button(['Kontra','Rekontra','Subkontra','Hirschkontra'][view.level],()=>send('K',0))));
   right.append(el('h3','Deine Karten'));
-  let hand=el('div',null,'hand');for(let c of view.hand)hand.append(card(c,()=>send('P',c),view.bidding||!view.legal.includes(c)));right.append(hand);
+  let hand=el('div',null,'hand');view.hand.forEach((c,i)=>{
+   let tile=view.bidding?card(c):card(c,()=>send('P',c),!view.legal.includes(c));
+   let offset=i-(view.hand.length-1)/2;tile.style.setProperty('--tilt',offset*2+'deg');tile.style.setProperty('--lift',Math.abs(offset)*1.2+'px');hand.append(tile);
+  });right.append(hand);
  }
  right.append(actions(button(offline?'Hauptmenü':'Zum Online-Menü · Platz behalten',home)));
  if(!offline&&view.ended&&room.owner===user.uid)right.append(actions(button('Tisch schließen',leave)));
