@@ -6,6 +6,7 @@ on:
     paths:
       - 'hosting/**'
       - 'firebase.json'
+      - 'firestore.rules'
       - '.github/workflows/firebase-hosting.yml'
   workflow_dispatch:
 
@@ -36,5 +37,5 @@ jobs:
         run: |
           node --check hosting/app.mjs
           node --check hosting/engine.mjs
-      - name: Deploy Firebase Hosting
-        run: npx --yes firebase-tools@13 deploy --only hosting --project balaz-klaber --non-interactive
+      - name: Deploy Firestore rules and Firebase Hosting
+        run: npx --yes firebase-tools@13 deploy --only firestore:rules,hosting --project balaz-klaber --non-interactive
