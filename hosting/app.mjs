@@ -1,0 +1,242 @@
+import {replay,suits,ranks} from './engine.mjs';
+const root=document.querySelector('#app');
+let user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
+const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1;
+const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a52c3b'];
+const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
+function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>Promise.resolve().then(fn).catch(showError);return b;}
+function actions(...items){let a=el('div',null,'actions');a.append(...items);return a;}
+function showError(e){let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=e?.message||String(e);}
+function clean(){for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
+function home(){
+ clean();root.replaceChildren();
+ let panel=el('section',null,'panel');panel.append(el('h2','Spielen'),el('p','Vier Plätze, zwei Teams. Web und Android spielen am selben Tisch.'));
+ panel.append(actions(button('Gegen 3 KI spielen',()=>startOffline()),ready&&user?button('Privaten Tisch erstellen',()=>create(false)):button('Mit Google anmelden',login)));
+ if(ready&&user){
+  let name=el('input');name.placeholder='Spielername';name.value=profile?.name||user.displayName||'Spieler';
+  panel.append(actions(name,button('Profil speichern',()=>saveProfile(name.value))));
+  panel.append(actions(button('Zufälligen Tisch finden',randomTable)));
+  let code=el('input');code.placeholder='Einladungscode';code.value=new URLSearchParams(location.search).get('table')||'';
+  panel.append(actions(code,button('Tisch beitreten',()=>join(code.value.trim()))));
+  let saved=localStorage.getItem('table:'+user.uid);if(saved)panel.append(actions(button('Gespeicherten Tisch öffnen',()=>watch(saved))));
+  panel.append(actions(button('Abmelden',()=>Auth.signOut(auth))));
+ }else if(!ready)panel.append(el('p','Online-Verbindung wird vorbereitet oder ist derzeit nicht verfügbar. KI-Spiel ist lokal möglich.','status'));
+ root.append(panel);
+}
+async function login(){if(!ready)throw Error('Firebase ist derzeit nicht erreichbar.');await Auth.signInWithPopup(auth,new Auth.GoogleAuthProvider());}
+const ref=(...p)=>F.doc(db,...p);
+const table=id=>ref('klaberTables',id),state=id=>ref('klaberTables',id,'private','state');
+async function saveProfile(value){
+ let name=value.trim();if(name.length<2||name.length>24)throw Error('Name muss 2 bis 24 Zeichen haben.');
+ let data={name,nameLower:name.toLowerCase(),photo:profile?.photo||'avatar:0',lastSeen:F.serverTimestamp()};
+ await F.setDoc(ref('klaberProfiles',user.uid),data);profile=data;home();
+}
+async function create(pub){
+ if(!profile){home();throw Error('Bitte zuerst dein Profil speichern.');}
+ let r=F.doc(F.collection(db,'klaberTables'));
+ await F.setDoc(r,{owner:user.uid,players:[user.uid],public:pub,status:'waiting',createdAt:F.serverTimestamp(),seatOrder:[user.uid,'','','']});
+ watch(r.id);
+}
+async function randomTable(){
+ let q=F.query(F.collection(db,'klaberTables'),F.where('public','==',true),F.limit(30));
+ let snap=await F.getDocs(q),options=[];
+ for(let d of snap.docs){let t=d.data();if(t.players.includes(user.uid)){watch(d.id);return;}if(t.status==='waiting'&&t.players.length<4)options.push(d.id);}
+ if(options.length)await join(options[Math.floor(Math.random()*options.length)]);else await create(true);
+}
+function order(t){let a=[...(t.seatOrder||t.players)];while(a.length<4)a.push('');return a;}
+async function join(id){
+ if(!/^[A-Za-z0-9]{20}$/.test(id))throw Error('Ungültiger Einladungscode.');
+ if(!profile)throw Error('Bitte zuerst dein Profil speichern.');
+ await F.runTransaction(db,async tx=>{
+  let r=table(id),s=await tx.get(r);if(!s.exists())throw Error('Tisch nicht gefunden.');
+  let t=s.data();if(t.players.includes(user.uid))return;
+  if(t.status!=='waiting'||t.players.length>=4)throw Error('Tisch voll oder gestartet.');
+  let players=[...t.players,user.uid];
+  if(t.seatOrder){let a=order(t),i=a.indexOf('');if(i<0)throw Error('Kein freier Platz');a[i]=user.uid;tx.update(r,{players,seatOrder:a});}
+  else tx.update(r,{players});
+ });watch(id);
+}
+async function moveSeat(i){
+ let id=roomId;await F.runTransaction(db,async tx=>{
+  let r=table(id),s=await tx.get(r),t=s.data(),a=order(t);
+  if(t.status!=='waiting'||!t.seatOrder||a[i]!==''||!a.includes(user.uid))throw Error('Platzwechsel nicht möglich.');
+  a[a.indexOf(user.uid)]='';a[i]=user.uid;tx.update(r,{seatOrder:a});
+ });
+}
+function watch(id){
+ clean();lastCall=-1;lastTricks=-1;roomId=id;localStorage.setItem('table:'+user.uid,id);root.replaceChildren(el('p','Tisch wird geladen …'));
+ let commandStops=new Map(),viewStop=null;
+ stops.push(()=>{for(let s of commandStops.values())s();if(viewStop)viewStop();});
+ stops.push(F.onSnapshot(table(id),s=>{
+  if(roomId!==id)return;
+  if(!s.exists()||!s.data().players.includes(user.uid)){home();return;}
+  room=s.data();if(room.status==='playing'){
+   if(!viewStop)viewStop=F.onSnapshot(ref('klaberTables',id,'views',user.uid),v=>{
+    if(roomId===id&&v.exists()){view=v.data();busy=false;render();}
+   },showError);
+   if(room.owner===user.uid)for(let p of room.players){
+    if(p===user.uid||commandStops.has(p))continue;
+    let stop=F.onSnapshot(ref('klaberTables',id,'commands',p),c=>{
+     if(c.exists()&&!c.metadata.hasPendingWrites)processCommand(id,p).catch(showError);
+    },showError);commandStops.set(p,stop);
+   }
+  }render();
+ },showError));
+}
+async function startGame(reset=false){
+ let id=roomId,seed=Number(crypto.getRandomValues(new Uint32Array(2))[0])*1048576+(crypto.getRandomValues(new Uint32Array(1))[0]&1048575);
+ await F.runTransaction(db,async tx=>{
+  let rs=await tx.get(table(id)),ss=await tx.get(state(id)),t=rs.data();
+  if(t.owner!==user.uid||(!reset&&t.status!=='waiting'))throw Error('Spielstart nicht möglich.');
+  if(reset&&(!ss.exists()||!replay(ss.data().seed,ss.data().seats,ss.data().events).ended))throw Error('Runde läuft noch.');
+  let seats=order(t).map((s,i)=>s||'bot:'+i),g=replay(seed,seats,[]);
+  tx.set(state(id),{seed,seats,events:[]});if(!reset)tx.update(table(id),{status:'playing'});
+  publish(tx,id,g,seats);
+ });
+}
+function publish(tx,id,g,seats){seats.forEach((p,i)=>{if(!p.startsWith('bot:'))tx.set(ref('klaberTables',id,'views',p),{...g.view(i),seats});});}
+async function hostAction(id,p,kind,value,command=null){
+ await F.runTransaction(db,async tx=>{
+  let r=await tx.get(table(id)),s=await tx.get(state(id));
+  let cmd=command?await tx.get(command):null;
+  if(!r.exists()||!s.exists()||r.data().owner!==user.uid||r.data().status!=='playing'||(cmd&&!cmd.exists()))return;
+  let st=s.data(),index=st.seats.indexOf(p);if(index<0)return;
+  let g=replay(st.seed,st.seats,st.events),k=cmd?cmd.data().kind:kind,v=cmd?cmd.data().value:value;
+  try{g.action(index,k,v);g.automatic();}catch(e){if(command){tx.delete(command);return;}throw e;}
+  tx.update(state(id),{events:[...st.events,index+'|'+k+'|'+v]});publish(tx,id,g,st.seats);
+  if(command)tx.delete(command);
+ });
+}
+async function processCommand(id,p){await hostAction(id,p,null,0,ref('klaberTables',id,'commands',p));}
+async function send(k,v){
+ if(offline){offline.action(0,k,v);offline.automatic();view=offline.view(0);render();return;}
+ if(busy)return;busy=true;
+ try{
+  if(room.owner===user.uid)await hostAction(roomId,user.uid,k,v);
+  else await F.setDoc(ref('klaberTables',roomId,'commands',user.uid),{kind:k,value:v});
+ }finally{busy=false;}
+}
+async function leave(){
+ let id=roomId;if(!id){home();return;}
+ if(room.owner===user.uid){
+  if(!confirm('Tisch für alle schließen?'))return;
+  let batch=F.writeBatch(db);for(let p of room.players){batch.delete(ref('klaberTables',id,'views',p));batch.delete(ref('klaberTables',id,'commands',p));}
+  batch.delete(state(id));batch.delete(table(id));await batch.commit();
+ }else{
+  await F.runTransaction(db,async tx=>{let r=table(id),s=await tx.get(r),t=s.data();
+   if(t.status!=='waiting')throw Error('Spiel läuft bereits.');
+   let players=t.players.filter(p=>p!==user.uid);
+   if(t.seatOrder)tx.update(r,{players,seatOrder:order(t).map(p=>p===user.uid?'':p)});else tx.update(r,{players});
+  });
+ }
+ localStorage.removeItem('table:'+user.uid);home();
+}
+function startOffline(){
+ clean();lastCall=-1;lastTricks=-1;let seed=Math.floor(Math.random()*2**48);offline=replay(seed,['local','bot:1','bot:2','bot:3'],[]);view=offline.view(0);render();
+}
+let names=new Map(),photos=new Map();
+async function loadNames(players){
+ for(let p of players){if(p.startsWith('bot:')||p===user?.uid||names.has(p))continue;
+  names.set(p,'Spieler');try{let s=await F.getDoc(ref('klaberProfiles',p));if(s.exists()){names.set(p,s.data().name);photos.set(p,s.data().photo);if(roomId)render();}}catch{}
+ }
+}
+function playerName(p,i){return p==='local'||p===user?.uid?'Du':p?.startsWith('bot:')?'KI '+(i===2?'Partner':i):p?names.get(p)||'Spieler':'Frei';}
+function avatar(p,i){
+ let photo=p===user?.uid?profile?.photo:photos.get(p);
+ return photo?.startsWith('avatar:')?Number(photo.slice(7))%4:i%4;
+}
+function suitIcon(s){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');
+ const shapes=[
+  '<path d="M7 13 Q16 7 25 13 L23 23 Q16 32 9 23Z"/><path d="M5 10 Q16 3 27 10 L26 15 Q16 11 6 15Z" fill="#493522"/><path d="M14 7 L16 1 L19 2 L18 8Z" fill="#493522"/>',
+  '<path d="M16 2 Q32 11 24 22 Q20 28 16 26 Q8 28 5 19 Q1 10 16 2Z"/><path d="M16 5 L16 31" stroke="#d7cc9d" stroke-width="2"/>',
+  '<path d="M13 5 Q16 0 19 5 L19 7 Q26 9 26 19 L29 23 L3 23 L6 19 Q6 9 13 7Z"/><circle cx="16" cy="27" r="3"/>',
+  '<path d="M16 29 C-5 15 3 -2 16 8 C29 -2 37 15 16 29Z"/>'
+ ];
+ svg.innerHTML=shapes[s];svg.style.fill='currentColor';return svg;
+}
+function card(c,click,disabled=false){
+ let s=c>>3,r=c%8,b=el(click?'button':'div',null,'card');b.style.setProperty('--card-ink',inks[s]);
+ if(r>=4&&r<=6){let im=el('img',null,'face');im.src='assets/court_'+s+'.webp';b.append(im);}
+ else {
+  let p=el('span',null,'pips'),count=r===7?1:r+7;
+  if(count===1){p.classList.add('single');p.append(suitIcon(s));}
+  else {for(let i=0;i<count;i++)p.append(suitIcon(s));if(count%2)p.classList.add('odd');}
+  b.append(p);
+ }
+ for(let cls of ['corner','corner opposite']){
+  let corner=el('span',ranks[r],cls);corner.append(suitIcon(s));b.append(corner);
+ }
+ if(click){b.disabled=disabled;b.onclick=()=>Promise.resolve(click()).catch(showError);b.setAttribute('aria-label',ranks[r]+' '+suits[s]);}return b;
+}
+function tableVisual(seats,v,my){
+ let t=el('div',null,'table'),coords=[[50,68],[35,50],[50,32],[65,50]];
+ for(let i=0;i<4;i++){let p=seats[(i+my)%4],s=el('div',null,'seat s'+i+(v?.turn===((i+my)%4)?' active':''));
+  let img=el('img');let photo=p===user?.uid?profile?.photo:photos.get(p);img.src=photo&&!photo.startsWith('avatar:')?'data:image/jpeg;base64,'+photo:'assets/player_'+avatar(p,i)+'.webp';s.append(img,el('div',playerName(p,i)));t.append(s);
+ }
+ if(v)for(let j=0;j<v.table.length;j++){
+  let seat=(v.leader+j-my+4)%4,wrap=el('div',null,'on-table');wrap.style.left=coords[seat][0]+'%';wrap.style.top=coords[seat][1]+'%';wrap.append(card(v.table[j]));t.append(wrap);
+ }return t;
+}
+function render(){
+ root.replaceChildren();
+ if(room?.status==='waiting'){
+  let a=order(room),my=a.indexOf(user.uid);if(my<0)my=0;
+  root.append(el('h2','Spieltisch'),tableVisual(a,null,my));
+  let panel=el('section',null,'panel');panel.append(el('p',room.players.length+' / 4 Spieler · Partner sitzen gegenüber'));
+  a.forEach((p,i)=>{if(!p)panel.append(actions(button('Platz '+(i+1)+' wählen',()=>moveSeat(i))));});
+  let code=el('input');code.readOnly=true;code.value=roomId;
+  panel.append(actions(code,button('Einladungslink kopieren',()=>navigator.clipboard.writeText(location.origin+'/?table='+roomId))));
+  if(room.owner===user.uid)panel.append(actions(button('Spiel starten · freie Plätze mit KI',()=>startGame()),el('small','Tischleitung muss geöffnet bleiben.')));
+  panel.append(actions(button('Tisch verlassen',leave)));root.append(panel);return;
+ }
+ if(!view){root.append(el('p','Spielstand wird geladen …'));return;}
+ if(!muted&&view.callSeq>0&&view.callSeq!==lastCall){try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(view.callText));}catch{}}
+ if(!muted&&lastTricks>=0&&view.tricks>lastTricks){snapSound.currentTime=0;snapSound.play().catch(()=>{});}
+ lastCall=view.callSeq;lastTricks=view.tricks;
+ let seats=offline?['local','bot:1','bot:2','bot:3']:view.seats,my=offline?0:seats.indexOf(user.uid);
+ if(my<0)return;
+ if(!offline)loadNames(seats);
+ let score=el('div',null,'score');score.append(el('h2',view.ended?'Runde beendet':view.bidding?'Reizen':'Spiel'),
+  el('strong',view.scores[my%2]+' : '+view.scores[1-my%2]));root.append(score);
+ if(view.trump>=0)root.append(el('p','Trumpf: '+suits[view.trump]+' · gewählt von '+playerName(seats[view.bidder],view.bidder)));
+ let grid=el('div',null,'game-grid'),left=el('section'),right=el('section',null,'panel');
+ left.append(tableVisual(seats,view,my));grid.append(left,right);root.append(grid);
+ if(view.ended){
+  let won=(view.scores[my%2]>view.scores[1-my%2]);right.append(el('h3',view.redeal?'Neu geben':view.scores[0]===view.scores[1]?'Unentschieden':won?'Dein Team gewinnt!':'Gegnerteam gewinnt!'));
+  if(offline)right.append(actions(button('Neue Runde',startOffline)));
+  else if(room.owner===user.uid)right.append(actions(button('Neue Runde',()=>startGame(true))));
+ }else{
+  right.append(el('p',view.turn===my?'Du bist am Zug':'Am Zug: '+playerName(seats[view.turn],view.turn)));
+  if(view.callSeq>0)right.append(el('p',view.callText));
+  if(view.bidding&&view.turn===my){
+   for(let i=view.bid+1;i<=4;i++)right.append(actions(button(suits[i-1],()=>send('B',i))));
+   right.append(actions(button('Passen',()=>send('B',0))));
+  }
+  if(view.canMeld)right.append(actions(button('Terz / Quart / Quint melden',()=>send('D',0))));
+  if(view.canBella)right.append(actions(button('Bella!',()=>send('E',0))));
+  if(view.canKontra)right.append(actions(button(['Kontra','Rekontra','Subkontra','Hirschkontra'][view.level],()=>send('K',0))));
+  right.append(el('h3','Deine Karten'));
+  let hand=el('div',null,'hand');for(let c of view.hand)hand.append(card(c,()=>send('P',c),view.bidding||!view.legal.includes(c)));right.append(hand);
+ }
+ right.append(actions(button(offline?'Hauptmenü':'Zum Online-Menü · Platz behalten',home)));
+ if(!offline&&view.ended&&room.owner===user.uid)right.append(actions(button('Tisch schließen',leave)));
+}
+async function init(){
+ try{
+  let config=await fetch('/__/firebase/init.json');if(!config.ok)throw Error('Konfiguration fehlt');
+  let cfg=await config.json();
+  let base='https://www.gstatic.com/firebasejs/11.6.1/';
+  let [app,a,f]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+  Auth=a;F=f;let instance=app.initializeApp(cfg);auth=a.getAuth(instance);db=f.getFirestore(instance);ready=true;
+  a.onAuthStateChanged(auth,async u=>{
+   user=u;profile=null;
+   if(u){try{let s=await F.getDoc(ref('klaberProfiles',u.uid));if(s.exists())profile=s.data();}catch(e){showError(e);return;}}
+   if(!offline&&!roomId)home();
+  });
+ }catch{ready=false;}
+}
+document.querySelector('#sound').onclick=()=>{muted=!muted;document.querySelector('#sound').textContent=muted?'♫':'♪';if(muted){music.pause();try{speechSynthesis.cancel();}catch{}}else music.play().catch(showError);};
+home();init();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});

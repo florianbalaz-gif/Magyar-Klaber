@@ -1,0 +1,32 @@
+:root{color-scheme:dark;--bg:#103c32;--gold:#d4ad63;--ink:#f4dfae;--panel:#17483b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#205a45,var(--bg) 65%);color:var(--ink);font:16px system-ui,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;gap:12px;padding:14px max(16px,calc((100vw - 980px)/2));border-bottom:1px solid #a68a484f;background:#102e27}
+h1,h2,h3{font-family:Georgia,serif;margin:0;color:#ffe4a9}h1{font-size:clamp(23px,4vw,36px)}small{opacity:.8}.crest{display:grid;place-items:center;width:44px;height:44px;border:2px solid var(--gold);border-radius:50%;font-size:26px;color:#ed7772}
+button,input{font:inherit}button,.button{border:1px solid var(--gold);border-radius:12px;padding:10px 16px;color:var(--ink);background:linear-gradient(145deg,#2c614b,#153d32);cursor:pointer;text-decoration:none}
+button:hover,.button:hover{filter:brightness(1.17)}button:disabled{opacity:.4;cursor:default}#sound{margin-left:auto;font-size:22px;padding:6px 12px}
+main{max-width:980px;margin:auto;padding:18px 14px 28px}footer{text-align:center;opacity:.55;padding:16px;font-size:12px}
+.panel{padding:18px;border:1px solid #a98e515c;border-radius:16px;background:#13382f;margin:12px 0}
+.actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin:12px 0}
+input{min-width:0;background:#0d3027;color:var(--ink);border:1px solid #a98e51;border-radius:9px;padding:10px}
+.status{min-height:1.5em;color:#ffe4a9}.error{color:#ffb4a7}
+.table{position:relative;width:100%;aspect-ratio:1.28;background:#07532c url('assets/felt_table.webp') center/100% 100% no-repeat;isolation:isolate;border-radius:7px;overflow:hidden}
+.seat{position:absolute;transform:translate(-50%,-50%);text-align:center;width:22%;font: bold clamp(10px,2.4vw,18px) Georgia,serif;text-shadow:0 2px 3px #000;overflow-wrap:anywhere}
+.seat img{display:block;width:44%;aspect-ratio:1;object-fit:cover;border:2px solid var(--gold);border-radius:50%;margin:0 auto 2px}
+.seat.active img{box-shadow:0 0 0 3px #f4d279,0 0 18px #ffcf65}.seat small{font-size:.75em}
+.seat.s0{left:50%;top:88%}.seat.s1{left:13%;top:50%}.seat.s2{left:50%;top:13%}.seat.s3{left:87%;top:50%}
+.card{position:relative;display:inline-flex;flex-direction:column;justify-content:center;align-items:center;flex:none;width:clamp(47px,9vw,92px);aspect-ratio: .68;border:2px solid #a38445;border-radius:8%;color:var(--card-ink);background:linear-gradient(135deg,#fff9e9,#e7d2a4);box-shadow:1px 3px 7px #0007;padding:0;overflow:hidden;cursor:pointer;font-family:Georgia,serif}
+.card .corner{position:absolute;top:3%;left:6%;font-weight:bold;font-size:clamp(11px,2vw,20px);z-index:2;line-height:1}
+.card .opposite{top:auto;left:auto;bottom:3%;right:6%;transform:rotate(180deg)}
+.card .face{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.card .pip{font-size:clamp(18px,4vw,40px);line-height:1.05;white-space:pre;text-align:center}
+.hand{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;padding:12px 0}
+.hand .card:disabled{opacity:.62;cursor:default}.hand .card:not(:disabled):hover{transform:translateY(-5px)}
+.on-table{position:absolute;transform:translate(-50%,-50%);width:13%;z-index:3;pointer-events:none}
+.on-table .card{width:100%;cursor:default}.on-table .card .pip{font-size:clamp(10px,2.3vw,26px)}.on-table .corner{font-size:clamp(7px,1.3vw,13px)}
+.score{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0}
+@media(min-width:760px){.game-grid{display:grid;grid-template-columns: minmax(0,1.7fr) minmax(210px,1fr);gap:18px;align-items:start}}
+.pips{position:absolute;inset:23% 22%;display:grid;grid-template-columns:repeat(2,1fr);align-content:space-between;justify-items:center;gap:1px}
+.pips svg{width:80%;max-height:100%}.pips.single{inset:28%;display:grid;place-items:center}.pips.single svg{width:100%}
+.pips.odd svg:last-child{grid-column:span 2;width:40%}
+.corner{background:#ffefd0;border-radius:2px;display:flex;flex-direction:column;align-items:center}.corner svg{width:.65em;height:.65em}
+.on-table .pips svg{width:80%}

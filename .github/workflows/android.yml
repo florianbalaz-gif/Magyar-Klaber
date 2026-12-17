@@ -17,6 +17,13 @@ jobs:
           src=app/src/main/java/de/balaz/klaber
           javac -d /tmp/klaber-test "$src"/Klaber{Rules,Deal,Bidding,Trick,Melds,Kontra,AI}.java "$src"/OnlineGame.java tests/OnlineGameTest.java
           java -cp /tmp/klaber-test de.balaz.klaber.OnlineGameTest
+      - name: Verify Android and web game compatibility
+        run: |
+          mkdir -p /tmp/klaber-cross
+          src=app/src/main/java/de/balaz/klaber
+          javac -d /tmp/klaber-cross "$src"/Klaber{Rules,Deal,Bidding,Trick,Melds,Kontra,AI}.java "$src"/OnlineGame.java tests/CrossplayFixture.java
+          java -cp /tmp/klaber-cross de.balaz.klaber.CrossplayFixture > /tmp/klaber-fixtures
+          node tests/crossplay.mjs /tmp/klaber-fixtures
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -125,3 +132,24 @@ jobs:
             trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
           fi
           npx --yes firebase-tools@13 deploy --only firestore:rules --project "$project" --non-interactive
+
+      - name: Deploy web app to Firebase Hosting
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FIREBASE_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] && [ -z "$FIREBASE_TOKEN" ]; then
+            echo "::warning::Web app not deployed: Firebase deployment credentials are missing."
+            exit 1
+          fi
+          project=$(python3 -c 'import json,os; print(json.loads(os.environ["FIREBASE_CONFIG"])["project_info"]["project_id"])')
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            umask 077
+            printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-hosting-account.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-hosting-account.json"
+            trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          fi
+          npx --yes firebase-tools@13 deploy --only hosting --project "$project" --non-interactive

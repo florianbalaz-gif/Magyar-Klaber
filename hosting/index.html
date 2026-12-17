@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Magyar Kláber · Einladung</title>
-<style>body{background:#103c32;color:#f4dfae;font:18px system-ui;text-align:center;padding:3rem 1rem}a{display:inline-block;background:#285b48;color:#f4dfae;border:1px solid #b89961;border-radius:12px;padding:1rem;text-decoration:none}code{overflow-wrap:anywhere}</style>
-<h1>Magyar Kláber</h1><p>Du wurdest an einen privaten Tisch eingeladen.</p>
-<p id="code"></p><a id="open" hidden>In der App öffnen</a>
-<p>Falls die App noch fehlt, installiere sie und öffne diesen Link erneut.</p>
-<a href="https://github.com/florianbalaz-gif/Magyar-Klaber/releases/latest">APK herunterladen</a>
-<script>
-const id=new URLSearchParams(location.search).get('table');
-if(id&&/^[A-Za-z0-9]{20}$/.test(id)){
- document.getElementById('code').textContent='Einladungscode: '+id;
- const a=document.getElementById('open');a.href='klaber://join?table='+encodeURIComponent(id);a.hidden=false;
-}
-</script></html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#103c32">
+<title>Magyar Kláber · Spieltisch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/player_0.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><span class="crest">♥</span><div><h1>Magyar Kláber</h1><small>Ungarisches Kartenspiel</small></div><button id="sound" title="Sound ein oder aus">♫</button></header>
+<main id="app"><p>Spieltisch wird geladen …</p></main>
+<footer>Magyar Kláber · Web</footer>
+<script type="module" src="app.mjs"></script>
+</body></html>
