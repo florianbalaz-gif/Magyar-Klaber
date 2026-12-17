@@ -89,3 +89,84 @@ button,.button{box-shadow:inset 0 1px 0 #f6d88c27,0 2px 5px #071b144a}
  .game-mode header{padding:2px 8px}.game-controls{max-height:47dvh;padding:3px 6px}
  .game-controls .hand .card{width:clamp(28px,7dvh,55px)}.game-controls h3{font-size:14px}
 }
+
+/* Responsive game room */
+.game-mode{
+ --line:#b79351; --muted:#d0bd91;
+ background:radial-gradient(ellipse at 50% 30%,#285740 0%,#123b30 58%,#0b2922 100%);
+}
+.game-mode header{
+ background:linear-gradient(100deg,#102d24,#204936,#102d24);
+ border-bottom:1px solid #a68a485e;
+ padding:7px 12px;
+}
+.game-mode main{padding:8px 12px max(8px,env(safe-area-inset-bottom));gap:5px}
+.game-mode .score{
+ justify-content:space-between;align-items:center;padding:5px 8px;
+ border:1px solid #a98e515c;border-radius:12px;background:#102f26aa;
+}
+.phase,.score-points{display:flex;flex-direction:column;gap:1px}
+.phase small,.score-points small{font-size:9px;letter-spacing:.15em;color:var(--muted)}
+.score-points{align-items:flex-end}
+.score-points strong{font:700 clamp(19px,5vw,28px) Georgia,serif;color:#ffe4a9;line-height:1}
+.game-info{display:flex;justify-content:space-between;align-items:center;min-height:28px;gap:5px;padding:0 3px}
+.trump-info{display:inline-flex;align-items:center;gap:6px;font-size:clamp(12px,3.3vw,16px);font-weight:600}
+.trump-info svg,.trump-mark svg{width:19px;height:19px;color:#edc570}
+.game-info button{font-size:12px;padding:5px 9px;border-color:#a98e517a}
+.game-mode .game-grid{gap:7px;justify-content:center}
+.table-area{flex:0 1 auto;min-height:0;container-type:normal;display:flex;justify-content:center}
+.table-area .table{width:min(100%,calc((100dvh - 245px) * 1.28));max-width:760px;flex:none}
+.game-mode .game-controls{
+ width:100%;margin:0;padding:8px 10px;max-height:48dvh;
+ border-color:#a98e516e;border-radius:14px;
+ box-shadow:inset 0 1px 0 #f4d28b19,0 4px 12px #071b144a;
+}
+.game-controls .turn-status{font-weight:650;color:#ffe3a3}
+.seat{width:24%;overflow:visible}
+.seat img{width:clamp(28px,9vw,62px);max-width:80%;border-width:2px}
+.seat-name{overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.seat-team{display:block;color:#e5cc91;font:500 clamp(8px,2vw,12px) system-ui,sans-serif;line-height:1.1}
+.seat.s0{top:87%}.seat.s2{top:14%}.seat.s1,.seat.s3{top:50%}
+.trump-mark{position:absolute;top:0;right:5%;background:#12382b;border:1px solid #d4ad63;border-radius:50%;width:21px;height:21px;display:grid;place-items:center}
+.trump-mark svg{width:14px;height:14px}
+.on-table{width:15%}
+.game-controls .hand{width:100%;max-width:570px;margin:auto;padding:8px 2px 6px}
+.game-controls .hand .card{
+ width:clamp(32px,calc((100vw - 42px) / 8.15),74px);
+ margin-left:clamp(-5px,-.7vw,-2px);
+}
+.game-controls .hand .card:disabled{opacity:.9;filter:saturate(.85)}
+.game-controls .hand .card:not(:disabled){box-shadow:0 3px 8px #0009,0 0 0 1px #e6c576}
+.game-controls .hand .card:focus-visible{outline:2px solid #fff3bb;outline-offset:2px}
+.game-controls .hand .card .pip{font-size:clamp(12px,3vw,25px)}
+.game-controls .hand .corner{font-size:clamp(9px,2.4vw,16px)}
+.game-controls>.actions:last-child{margin:3px 0 0}
+.game-controls>.actions:last-child button{background:transparent;border-color:#a98e515c;color:#d0bd91;font-size:11px;padding:5px 8px}
+.trick-dialog{color:var(--ink);background:#153e30;border:1px solid var(--gold);border-radius:16px;max-width:94vw;text-align:center;padding:18px}
+.trick-dialog::backdrop{background:#061a13bc}
+.trick-cards{display:flex;justify-content:center;gap:7px;margin:14px 0}
+.trick-card{display:flex;flex-direction:column;align-items:center;gap:5px;max-width:21vw}
+.trick-card .card{width:clamp(39px,15vw,80px)}
+.trick-card .winner{color:#ffe49e;font-weight:bold}
+@media(min-width:760px) and (min-height:480px){
+ .game-mode .game-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,1fr);align-items:center}
+ .table-area{width:100%}.table-area .table{width:min(100%,calc((100dvh - 150px) * 1.28))}
+ .game-controls .hand .card{width:clamp(30px,3.6vw,65px)}
+}
+@media(max-height:500px){
+ .game-mode main{gap:2px;padding-top:3px}
+ .game-mode header{padding:2px 8px}
+ .game-mode .score{padding:2px 6px}
+ .phase small,.score-points small,.seat-team{display:none}
+ .table-area .table{width:min(100%,calc((100dvh - 155px) * 1.28))}
+ .game-mode .game-controls{padding:3px 6px}
+}
+/* Keep the card indices visible while using the available width. */
+@media(max-width:759px){
+ .game-controls .hand .card{
+  width:clamp(34px,13.2vw,82px);
+  margin-left:clamp(-13px,-2.35vw,-5px);
+ }
+ .game-controls .hand .card:first-child{margin-left:0}
+ .game-controls .hand .card .corner{font-size:clamp(10px,2.7vw,17px)}
+}

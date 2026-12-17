@@ -202,13 +202,30 @@ function card(c,click,disabled=false){
  if(click){b.disabled=disabled;b.onclick=()=>Promise.resolve(click()).catch(showError);b.setAttribute('aria-label',ranks[r]+' '+suits[s]);}return b;
 }
 function tableVisual(seats,v,my){
- let t=el('div',null,'table'),coords=[[50,68],[35,50],[50,32],[65,50]];
+ let t=el('div',null,'table'),coords=[[50,70],[34,50],[50,30],[66,50]];
  for(let i=0;i<4;i++){let p=seats[(i+my)%4],s=el('div',null,'seat s'+i+(v?.turn===((i+my)%4)?' active':''));
-  let img=el('img');let photo=p===user?.uid?profile?.photo:photos.get(p);img.src=photo&&!photo.startsWith('avatar:')?'data:image/jpeg;base64,'+photo:'assets/player_'+avatar(p,i)+'.webp';s.append(img,el('div',playerName(p,i)));t.append(s);
+  let img=el('img');let photo=p===user?.uid?profile?.photo:photos.get(p);img.src=photo&&!photo.startsWith('avatar:')?'data:image/jpeg;base64,'+photo:'assets/player_'+avatar(p,i)+'.webp';s.append(img,el('div',playerName(p,i),'seat-name'));
+  if(v){s.append(el('small',i%2===0?'Dein Team':'Gegner','seat-team'));}
+  if(v?.bidder===((i+my)%4)&&v.trump>=0){let mark=el('span',null,'trump-mark');mark.title='Trumpf gewählt';mark.append(suitIcon(v.trump));s.append(mark);}
+  t.append(s);
  }
  if(v)for(let j=0;j<v.table.length;j++){
   let seat=(v.leader+j-my+4)%4,wrap=el('div',null,'on-table');wrap.style.left=coords[seat][0]+'%';wrap.style.top=coords[seat][1]+'%';wrap.append(card(v.table[j]));t.append(wrap);
  }return t;
+}
+function showLastTrick(v,seats,my){
+ let dialog=el('dialog',null,'trick-dialog');
+ dialog.append(el('h2','Letzter Stich'));
+ let cards=el('div',null,'trick-cards');
+ v.lastTrick.forEach((c,j)=>{
+  let p=(v.lastLeader+j)%4, item=el('div',null,'trick-card');
+  item.append(card(c),el('small',playerName(seats[p],p)+(p===v.winner?' · Stich':''),
+   p===v.winner?'winner':''));
+  cards.append(item);
+ });
+ dialog.append(cards,button('Schließen',()=>dialog.close()));
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);dialog.showModal();
 }
 function render(){
  document.body.classList.toggle('game-mode',!!view);
@@ -233,9 +250,14 @@ function render(){
  let seats=offline?['local','bot:1','bot:2','bot:3']:view.seats,my=offline?0:seats.indexOf(user.uid);
  if(my<0)return;
  if(!offline)loadNames(seats);
- let score=el('div',null,'score');score.append(el('h2',view.ended?'Runde beendet':view.bidding?'Reizen':'Spiel'),
-  el('strong',view.scores[my%2]+' : '+view.scores[1-my%2]));root.append(score);
- if(view.trump>=0)root.append(el('p','Trumpf: '+suits[view.trump]+' · gewählt von '+playerName(seats[view.bidder],view.bidder)));
+ let score=el('div',null,'score');
+  let phase=el('div',null,'phase');phase.append(el('small','SPIELPHASE'),el('h2',view.ended?'Runde beendet':view.bidding?'Reizen':'Spiel'));
+  let points=el('div',null,'score-points');points.append(el('small','PUNKTE'),el('strong',view.scores[my%2]+' : '+view.scores[1-my%2]));
+  score.append(phase,points);root.append(score);
+ let info=el('div',null,'game-info');
+ if(view.trump>=0){let trump=el('span',null,'trump-info');trump.append(suitIcon(view.trump),el('span','Trumpf · '+suits[view.trump]));trump.title='Gewählt von '+playerName(seats[view.bidder],view.bidder);info.append(trump);}
+ if(view.tricks>0)info.append(button('Letzter Stich',()=>showLastTrick(view,seats,my)));
+ root.append(info);
  let grid=el('div',null,'game-grid'),left=el('section',null,'table-area'),right=el('section',null,'panel game-controls');
  left.append(tableVisual(seats,view,my));grid.append(left,right);root.append(grid);
  if(view.ended){
@@ -243,7 +265,7 @@ function render(){
   if(offline)right.append(actions(button('Neue Runde',startOffline)));
   else if(room.owner===user.uid)right.append(actions(button('Neue Runde',()=>startGame(true))));
  }else{
-  right.append(el('p',view.turn===my?'Du bist am Zug':'Am Zug: '+playerName(seats[view.turn],view.turn)));
+  right.append(el('p',view.turn===my?'Du bist am Zug':'Am Zug: '+playerName(seats[view.turn],view.turn),'turn-status'));
   if(view.callSeq>0)right.append(el('p',view.callText));
   if(view.bidding&&view.turn===my){
    let bids=el('div',null,'bid-options');
@@ -256,7 +278,7 @@ function render(){
   right.append(el('h3','Deine Karten'));
   let hand=el('div',null,'hand');view.hand.forEach((c,i)=>{
    let tile=view.bidding?card(c):card(c,()=>send('P',c),!view.legal.includes(c));
-   let offset=i-(view.hand.length-1)/2;tile.style.setProperty('--tilt',offset*2+'deg');tile.style.setProperty('--lift',Math.abs(offset)*1.2+'px');hand.append(tile);
+   let offset=i-(view.hand.length-1)/2;tile.style.setProperty('--tilt',offset*1.1+'deg');tile.style.setProperty('--lift',Math.abs(offset)*.65+'px');hand.append(tile);
   });right.append(hand);
  }
  right.append(actions(button(offline?'Hauptmenü':'Zum Online-Menü · Platz behalten',home)));
