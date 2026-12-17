@@ -4,12 +4,13 @@ let user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline
 const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1;
 const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a52c3b'];
 const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
-function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>Promise.resolve().then(fn).catch(showError);return b;}
+function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>{try{Promise.resolve(fn()).catch(showError);}catch(e){showError(e);}};return b;}
 function actions(...items){let a=el('div',null,'actions');a.append(...items);return a;}
 function showError(e){
  let messages={'auth/unauthorized-domain':'Google-Anmeldung für diese Web-Adresse noch nicht freigegeben. Du kannst die APK herunterladen oder gegen KI spielen.',
  'auth/popup-blocked':'Das Anmeldefenster wurde vom Browser blockiert. Erlaube Pop-ups für diese Seite und versuche es erneut.',
  'auth/popup-closed-by-user':'Das Anmeldefenster wurde geschlossen.',
+ 'auth/cancelled-popup-request':'Der Anmeldeversuch wurde abgebrochen. Tippe einmal auf „Mit Google anmelden“.',
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
 function clean(){for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
@@ -31,9 +32,18 @@ function home(){
  panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html';})));
  root.append(panel);
 }
+let loginPending=false;
 async function login(){
+ if(loginPending)return;
  if(!ready)throw Error('Firebase ist derzeit nicht erreichbar.');
- await Auth.signInWithPopup(auth,new Auth.GoogleAuthProvider());
+ loginPending=true;
+ try{
+  const provider=new Auth.GoogleAuthProvider();
+  if(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){
+   sessionStorage.setItem('klaber-login','pending');
+   await Auth.signInWithRedirect(auth,provider);
+  }else await Auth.signInWithPopup(auth,provider);
+ }finally{loginPending=false;}
 }
 const ref=(...p)=>F.doc(db,...p);
 const table=id=>ref('klaberTables',id),state=id=>ref('klaberTables',id,'private','state');
@@ -244,6 +254,12 @@ async function init(){
   let base='https://www.gstatic.com/firebasejs/11.6.1/';
   let [app,a,f]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
   Auth=a;F=f;let instance=app.initializeApp(cfg);auth=a.getAuth(instance);db=f.getFirestore(instance);ready=true;
+  if(sessionStorage.getItem('klaber-login')){
+   sessionStorage.removeItem('klaber-login');
+   a.getRedirectResult(auth).then(result=>{
+    if(!result&&!auth.currentUser)showError(Error('Anmeldung wurde nicht abgeschlossen. Öffne die Seite bei Bedarf direkt in Chrome.'));
+   }).catch(showError);
+  }
   a.onAuthStateChanged(auth,async u=>{
    user=u;profile=null;
    if(u){try{let s=await F.getDoc(ref('klaberProfiles',u.uid));if(s.exists())profile=s.data();}catch(e){showError(e);return;}}
