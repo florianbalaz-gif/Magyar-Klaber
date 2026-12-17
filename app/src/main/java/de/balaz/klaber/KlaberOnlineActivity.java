@@ -33,6 +33,38 @@ public class KlaberOnlineActivity extends Activity {
    .addOnSuccessListener(v->done.run()).addOnFailureListener(this::error);
  }
  final Map<String,ListenerRegistration> guestListeners=new HashMap<>();
+ final String[] reactionIcons={"😂","👍","😮","😎","👏","❤️","🍻","🖕","💩"};
+ final Map<String,Integer> reactionValues=new HashMap<>();
+ final Map<String,Long> reactionTimes=new HashMap<>();
+ ListenerRegistration reactionListener;long lastReactionAt;
+ void chooseReaction(){
+  if(roomId==null)return;
+  new AlertDialog.Builder(this).setTitle("Reaktion")
+   .setItems(reactionIcons,(d,i)->{
+    long now=System.currentTimeMillis();if(now-lastReactionAt<2200)return;lastReactionAt=now;
+    Map<String,Object> data=new HashMap<>();data.put("value",i);data.put("at",FieldValue.serverTimestamp());
+    table(roomId).collection("reactions").document(uid).set(data).addOnFailureListener(this::error);
+   }).setNegativeButton("Schließen",null).show();
+ }
+ void applyReactions(KlaberTableView table,List<String> seats,int my){
+  long now=System.currentTimeMillis();
+  for(int i=0;i<4;i++){String player=seats.get((i+my)%4);Integer v=reactionValues.get(player);Long at=reactionTimes.get(player);
+   if(v!=null&&at!=null&&v>=0&&v<reactionIcons.length&&at+3500>now)table.setReaction(i,reactionIcons[v],at+3500-now);
+  }
+ }
+ void showHistory(){
+  if(view==null||!(view.get("history") instanceof List))return;
+  StringBuilder out=new StringBuilder();List<String> seats=(List<String>)view.get("seats");
+  int index=0;for(Object item:(List<?>)view.get("history"))if(item instanceof Map){
+   Map<?,?> h=(Map<?,?>)item;int winner=((Number)h.get("winner")).intValue();
+   out.append("Stich ").append(++index).append(" · ").append(display(seats,winner)).append(" · ").append(h.get("points")).append(" Punkte\n");
+   List<?> cards=(List<?>)h.get("cards");int leader=((Number)h.get("leader")).intValue();
+   for(int j=0;j<cards.size();j++){int id=((Number)cards.get(j)).intValue();
+    out.append(display(seats,(leader+j)%4)).append(": ").append(Rank.values()[id%8]).append(" ").append(Suit.values()[id/8]).append("\n");}
+   out.append("\n");
+  }
+  new AlertDialog.Builder(this).setTitle("Stichübersicht").setMessage(out.toString()).setPositiveButton("Schließen",null).show();
+ }
  String lastCallText="";int lastCallSeat=-1;long callTime;
  FirebaseFirestore db; KlaberAuth auth; String uid,roomId,page="",pendingInvite;
  LinearLayout column; ListenerRegistration roomListener,viewListener;
@@ -309,6 +341,7 @@ public class KlaberOnlineActivity extends Activity {
   if(roomListener!=null){roomListener.remove();roomListener=null;}
   if(viewListener!=null){viewListener.remove();viewListener=null;}
   for(ListenerRegistration listener:commandListeners.values())listener.remove();
+  if(reactionListener!=null){reactionListener.remove();reactionListener=null;}reactionValues.clear();reactionTimes.clear();
   commandListeners.clear();for(ListenerRegistration l:guestListeners.values())l.remove();guestListeners.clear();
  }
  @Override protected void onResume(){super.onResume();
@@ -320,6 +353,13 @@ public class KlaberOnlineActivity extends Activity {
   detach();roomId=id;page="table";view=null;room=null;sendBusy=false;lastCallSeq=-1;lastTricks=-1;lastCallSeat=-1;callTime=0;lastPlayed=-1;dealShown=false;celebrated=false;
   if(!isGuest())getSharedPreferences("online",0).edit().putString(uid,id).apply();
   init();title("Tisch wird geladen …");
+  reactionListener=table(id).collection("reactions").addSnapshotListener((snapshot,err)->{
+   if(err!=null||snapshot==null||!id.equals(roomId))return;
+   reactionValues.clear();reactionTimes.clear();
+   for(DocumentSnapshot d:snapshot.getDocuments()){Long v=d.getLong("value");com.google.firebase.Timestamp at=d.getTimestamp("at");
+    if(v!=null&&at!=null){reactionValues.put(d.getId(),v.intValue());reactionTimes.put(d.getId(),at.toDate().getTime());}}
+   if(room!=null&&page.equals("table"))renderTable();
+  });
   roomListener=table(id).addSnapshotListener((s,e)->{
    if(!page.equals("table")||!id.equals(roomId))return;
    if(e!=null){failure("Spieltisch lesen",e);return;}if(s==null)return;
@@ -399,6 +439,7 @@ public class KlaberOnlineActivity extends Activity {
    List<String> order=lobbyOrder(room);
    String[] labels=new String[4];for(int i=0;i<4;i++)labels[i]=order.get(i).isEmpty()?"Frei":order.get(i).equals(uid)?(isGuest()?guestName+" · GAST":"Du"):display(players,players.indexOf(order.get(i)));
    KlaberTableView preview=new KlaberTableView(this,Collections.emptyList(),0,labels);
+   applyReactions(preview,order,0);
    column.addView(preview,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
    for(int i=0;i<4;i++){final int index=i;String player=order.get(i);
     if(player.isEmpty())continue;
@@ -415,6 +456,7 @@ public class KlaberOnlineActivity extends Activity {
   }
   if(!playing){
    line(players.size()+" / 4 Spieler · Partner sitzen gegenüber");
+   btn("😊 Reagieren",this::chooseReaction);
    if(isGuest())btn("Gastname ändern",()->{EditText f=new EditText(this);f.setText(guestName);f.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});new AlertDialog.Builder(this).setTitle("Gastname ändern").setView(f).setNegativeButton("Abbrechen",null).setPositiveButton("Ändern",(d,w)->{String n=f.getText().toString().trim();if(n.length()<2){msg("Mindestens 2 Zeichen.");return;}guestName=n;publishGuest(roomId,()->renderTable());}).show();});
    if(host)line("Der Tischleiter muss während des Spiels in der Online-Ansicht bleiben.");
    line("Einladungscode: "+roomId);
@@ -455,6 +497,7 @@ public class KlaberOnlineActivity extends Activity {
    }
    int relativeLeader=(num("leader")-my+4)%4;
    KlaberTableView tableView=new KlaberTableView(this,tableCards,relativeLeader,names);
+   applyReactions(tableView,players,my);
    if(tr>=0&&bidder>=0)tableView.setTrump((bidder-my+4)%4,Suit.values()[tr]);
    int seq=num("callSeq"),cs=num("callSeat");
    if(seq!=lastCallSeq&&cs>=0){lastCallSeq=seq;String call=String.valueOf(view.get("callText"));
@@ -483,11 +526,22 @@ public class KlaberOnlineActivity extends Activity {
     db.collection("klaberProfiles").document(player).get().addOnSuccessListener(s->{if(!s.exists())return;
      profiles.put(player,s.getData());tableView.setSeat(seat,player.equals(uid)?"Du":s.getString("name"),decode(s.getString("photo")));});
    }
+   if(fixed)gameButton("😊 Reagieren",this::chooseReaction);
+   else btn("😊 Reagieren",this::chooseReaction);
+   if(view.get("history") instanceof List&&!((List<?>)view.get("history")).isEmpty()){
+    if(fixed)gameButton("Stichübersicht",this::showHistory);else btn("Stichübersicht",this::showHistory);
+   }
    if(fixed&&bidding){
-    gameLine("Reizen · "+Math.max(0,bid));
+    gameLine("Reizen · "+(bid>0?suits[bid-1]:"Noch kein Gebot")+(bidder>=0?" · "+display(players,bidder):""));
     String call=String.valueOf(view.get("callText"));
     gameLine(num("callSeq")<=0||cs<0?"Wer bietet zuerst?":display(players,cs)+": "+call);
     gameLine("Am Zug: "+(turn==my?"Du":display(players,turn)));
+    if(view.get("bidHistory") instanceof List){
+     List<?> bids=(List<?>)view.get("bidHistory");if(!bids.isEmpty()&&bids.get(bids.size()-1) instanceof Map){
+      Map<?,?> last=(Map<?,?>)bids.get(bids.size()-1);int seat=((Number)last.get("seat")).intValue(),value=((Number)last.get("value")).intValue();
+      gameLine("Letztes Gebot · "+display(players,seat)+" · "+(value==0?"Passe":suits[value-1]));
+     }
+    }
     ((KlaberGameLayout)column).addBidHand(new KlaberHandView(this,cards("hand"),Collections.emptyList(),null));
     if(turn==my){
      for(int i=bid+1;i<=4;i++){final int value=i;gameButton(i+" · "+suits[i-1],()->send("B",value));}
@@ -609,13 +663,13 @@ public class KlaberOnlineActivity extends Activity {
    List<String> players=seats(s);players.remove(uid);
    if(s.get("seatOrder") instanceof List){List<String> order=lobbyOrder(s);order.set(order.indexOf(uid),"");tx.update(table(id),"players",players,"seatOrder",order);}
    else tx.update(table(id),"players",players);return null;
-  }).addOnSuccessListener(v->{if(isGuest())table(id).collection("guests").document(uid).delete();forget();home();}).addOnFailureListener(this::error);
+  }).addOnSuccessListener(v->{if(isGuest())table(id).collection("guests").document(uid).delete();table(id).collection("reactions").document(uid).delete();forget();home();}).addOnFailureListener(this::error);
  }
  void closeTable(String id){
   // Remove private views and queued commands before deleting the parent.
   table(id).get().addOnSuccessListener(s->{
    WriteBatch batch=db.batch();for(String p:seats(s)){
-    batch.delete(table(id).collection("views").document(p));batch.delete(table(id).collection("commands").document(p));batch.delete(table(id).collection("guests").document(p));
+    batch.delete(table(id).collection("views").document(p));batch.delete(table(id).collection("commands").document(p));batch.delete(table(id).collection("guests").document(p));batch.delete(table(id).collection("reactions").document(p));
    }batch.delete(state(id));batch.delete(table(id));
    batch.commit().addOnSuccessListener(v->{forget();home();}).addOnFailureListener(this::error);
   }).addOnFailureListener(this::error);
