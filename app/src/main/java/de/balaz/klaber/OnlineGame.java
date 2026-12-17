@@ -19,6 +19,10 @@ final class OnlineGame {
  Suit trump;
  int leader, tricks, lastWinner=-1;
  boolean ended, redeal;
+ int callSeat=-1,callSeq=0;String callText="";
+ void call(int seat,String text){callSeat=seat;callText=text;callSeq++;}
+ static String androidFreeJoin(List<String> labels){return String.join(" · ",labels);}
+ static String meldLabel(int length){switch(length){case 3:return "Terz";case 4:return "Quart";case 5:return "Quint";case 6:return "Sixt";default:return length+"er Folge";}}
  OnlineGame(long seed,boolean[] bots){
   this.bots=bots.clone();deal=new KlaberDeal(new Random(seed));deal.initial(0);
  }
@@ -28,7 +32,7 @@ final class OnlineGame {
   if(p<0||p>3||ended)throw new IllegalArgumentException("Spiel beendet");
   if(!bids.finished()){
    if(!kind.equals("B"))throw new IllegalArgumentException("Reizphase");
-   bids.bid(p,value);
+   bids.bid(p,value);call(p,value==0?"Passe":new String[]{"Eichel","Blatt","Schellen","Herz"}[value-1]);
    if(bids.finished()){
     if(bids.redeal()){ended=true;redeal=true;return;}
     trump=bids.trump();kontra=new KlaberKontra(bids.winner()%2);deal.finish(0);
@@ -37,12 +41,12 @@ final class OnlineGame {
     leader=0;current=new KlaberTrick(leader,trump);
    }return;
   }
-  if(kind.equals("K")){if(!kontra.canCall(p%2))throw new IllegalArgumentException();kontra.call(p%2);return;}
-  if(kind.equals("E")){if(!eligible[p]||bella[p])throw new IllegalArgumentException();bella[p]=true;bellaPoints[p%2]+=20;return;}
+  if(kind.equals("K")){if(!kontra.canCall(p%2))throw new IllegalArgumentException();call(p,kontra.call(p%2));return;}
+  if(kind.equals("E")){if(!eligible[p]||bella[p])throw new IllegalArgumentException();bella[p]=true;bellaPoints[p%2]+=20;call(p,"Bella");return;}
   if(current.next()!=p)throw new IllegalArgumentException("Nicht am Zug");
   if(kind.equals("D")){
    if(declared[p])throw new IllegalArgumentException();
-   declared[p]=true;melds.get(p).addAll(KlaberMelds.detect(hands.get(p)));return;
+   declared[p]=true;melds.get(p).addAll(KlaberMelds.detect(hands.get(p)));if(!melds.get(p).isEmpty()){List<String> labels=new ArrayList<>();for(Meld m:melds.get(p))labels.add(meldLabel(m.length));call(p,androidFreeJoin(labels));}return;
   }
   if(!kind.equals("P"))throw new IllegalArgumentException();
   declared[p]=true;
@@ -76,6 +80,7 @@ final class OnlineGame {
   m.put("turn",turn());m.put("ended",ended);m.put("redeal",redeal);
   m.put("bidding",!bids.finished());m.put("bid",bids.highestBid());m.put("bidder",bids.winner());
   m.put("trump",trump==null?-1:trump.ordinal());m.put("leader",leader);m.put("tricks",tricks);
+  m.put("callSeat",callSeat);m.put("callText",callText);m.put("callSeq",callSeq);
   m.put("winner",lastWinner);m.put("level",kontra==null?0:kontra.level());
   m.put("canKontra",kontra!=null&&!ended&&kontra.canCall(p%2));
   m.put("canBella",trump!=null&&!ended&&eligible[p]&&!bella[p]);

@@ -15,13 +15,14 @@ import java.util.*;
 import de.balaz.klaber.KlaberRules.*;
 
 public class KlaberOnlineActivity extends Activity {
- KlaberMusic music;
+ KlaberMusic music; GameAudio audio; int lastCallSeq=-1,lastTricks=-1;
+ String lastCallText="";int lastCallSeat=-1;long callTime;
  FirebaseFirestore db; KlaberAuth auth; String uid,roomId,page="",pendingInvite;
  LinearLayout column; ListenerRegistration roomListener,viewListener,requestsListener;
  DocumentSnapshot room; Map<String,Object> view; boolean host,processing,sendBusy;
  final Map<String,Map<String,Object>> profiles=new HashMap<>();
  final int cream=0xfff4dfae,green=0xff103c32;
- @Override public void onCreate(Bundle b){super.onCreate(b);KlaberCardArt.init(this);music=new KlaberMusic(this);
+ @Override public void onCreate(Bundle b){super.onCreate(b);KlaberCardArt.init(this);music=new KlaberMusic(this);audio=new GameAudio(this);
   auth=new KlaberAuth(this);
   Uri uri=getIntent().getData();
   if(uri!=null)pendingInvite=uri.getQueryParameter("table");
@@ -70,10 +71,13 @@ public class KlaberOnlineActivity extends Activity {
  void profile(){
   page="profile";init();title("Mein Spielerprofil");profileImage=new ImageView(this);profileImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
   LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(160,160);ip.gravity=17;column.addView(profileImage,ip);
-  EditText name=input("Spielername");myName=auth.user().getDisplayName()==null?"Spieler":auth.user().getDisplayName();myPhoto="";
+  EditText name=input("Spielername");myName="Spieler";myPhoto="avatar:0";
   db.collection("klaberProfiles").document(uid).get().addOnSuccessListener(s->{if(!page.equals("profile"))return;
    if(s.exists()){myName=s.getString("name");myPhoto=s.getString("photo");}name.setText(myName);photo(profileImage,myPhoto);
   }).addOnFailureListener(this::error);
+  LinearLayout choices=new LinearLayout(this);choices.setGravity(17);column.addView(choices);
+  for(int i=0;i<4;i++){final int index=i;ImageView choice=new ImageView(this);photo(choice,"avatar:"+i);choices.addView(choice,dp(68),dp(68));
+   choice.setContentDescription("Spielfigur "+(i+1));choice.setOnClickListener(v->{myPhoto="avatar:"+index;photo(profileImage,myPhoto);});}
   btn("Foto aus Galerie",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),11));
   btn("Kamera",()->{try{startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE),12);}catch(Exception e){error(e);}});
   btn("Foto entfernen",()->{myPhoto="";photo(profileImage,"");});
@@ -84,7 +88,7 @@ public class KlaberOnlineActivity extends Activity {
   });
   btn("Zurück",this::home);
  }
- static Bitmap decode(String b64){try{if(b64==null||b64.isEmpty())return null;byte[] b=android.util.Base64.decode(b64,0);return BitmapFactory.decodeByteArray(b,0,b.length);}catch(Exception e){return null;}}
+ Bitmap decode(String b64){try{if(b64!=null&&b64.startsWith("avatar:"))return KlaberTableView.avatar(this,Integer.parseInt(b64.substring(7)));if(b64==null||b64.isEmpty())return null;byte[] b=android.util.Base64.decode(b64,0);return BitmapFactory.decodeByteArray(b,0,b.length);}catch(Exception e){return null;}}
  void photo(ImageView v,String b64){Bitmap b=decode(b64);if(b!=null)v.setImageBitmap(b);else v.setImageResource(R.drawable.klaber_icon);
   GradientDrawable bg=new GradientDrawable();bg.setShape(GradientDrawable.OVAL);bg.setColor(green);bg.setStroke(3,0xffb89961);v.setBackground(bg);v.setClipToOutline(true);
  }
@@ -149,7 +153,7 @@ public class KlaberOnlineActivity extends Activity {
  void create(boolean pub){create(pub,null);}
  void create(boolean pub,String invite){
   DocumentReference ref=db.collection("klaberTables").document();
-  Map<String,Object> m=new HashMap<>();m.put("owner",uid);m.put("players",Collections.singletonList(uid));m.put("public",pub);m.put("status","waiting");m.put("createdAt",FieldValue.serverTimestamp());
+  Map<String,Object> m=new HashMap<>();m.put("owner",uid);m.put("players",Collections.singletonList(uid));m.put("public",pub);m.put("status","waiting");m.put("createdAt",FieldValue.serverTimestamp());m.put("seatOrder",Arrays.asList(uid,"","",""));
   ref.set(m).addOnSuccessListener(v->{watch(ref.getId());if(invite!=null)share(ref.getId(),invite);}).addOnFailureListener(this::error);
  }
  void randomTable(){
@@ -168,7 +172,9 @@ public class KlaberOnlineActivity extends Activity {
    List<String> seats=new ArrayList<>((List<String>)s.get("players"));
    if(seats.contains(uid))return null;
    if(!"waiting".equals(s.getString("status"))||seats.size()>=4)throw new IllegalStateException("Tisch voll oder gestartet");
-   seats.add(uid);tx.update(ref,"players",seats);return null;
+   seats.add(uid);
+   if(s.get("seatOrder") instanceof List){List<String> order=new ArrayList<>((List<String>)s.get("seatOrder"));int free=order.indexOf("");if(free<0)throw new IllegalStateException("Kein freier Platz");order.set(free,uid);tx.update(ref,"players",seats,"seatOrder",order);}
+   else tx.update(ref,"players",seats);return null;
   }).addOnSuccessListener(v->watch(id)).addOnFailureListener(this::error);
  }
  void invites(){
@@ -198,13 +204,12 @@ public class KlaberOnlineActivity extends Activity {
   if(requestsListener!=null){requestsListener.remove();requestsListener=null;}
  }
  @Override protected void onResume(){super.onResume();
-  android.content.SharedPreferences prefs=getSharedPreferences("MainActivity",0);
-  if(prefs.getBoolean("musicEnabled",true)){music.volume(prefs.getFloat("musicVolume",.35f));music.start();}if(db!=null) pulse();
+  float volume=GameAudio.volume(this,"music");music.volume(volume);if(volume>0)music.start();if(db!=null) pulse();
  }
  @Override protected void onPause(){presence.removeCallbacks(heartbeat);if(music!=null)music.stop();super.onPause();}
- @Override protected void onDestroy(){detach();if(music!=null)music.stop();super.onDestroy();}
+ @Override protected void onDestroy(){detach();if(music!=null)music.stop();if(audio!=null)audio.close();super.onDestroy();}
  void watch(String id){
-  detach();roomId=id;page="table";view=null;room=null;sendBusy=false;
+  detach();roomId=id;page="table";view=null;room=null;sendBusy=false;lastCallSeq=-1;lastTricks=-1;lastCallSeat=-1;callTime=0;
   getSharedPreferences("online",0).edit().putString(uid,id).apply();
   init();title("Tisch wird geladen …");
   roomListener=table(id).addSnapshotListener((s,e)->{
@@ -230,6 +235,22 @@ public class KlaberOnlineActivity extends Activity {
   List<String> result=new ArrayList<>();Object raw=s.get("players");
   if(raw instanceof List)for(Object x:(List<?>)raw)if(x instanceof String)result.add((String)x);return result;
  }
+ List<String> lobbyOrder(DocumentSnapshot s){
+  List<String> order=new ArrayList<>();
+  if(s.get("seatOrder") instanceof List)order.addAll((List<String>)s.get("seatOrder"));
+  else order.addAll(seats(s));
+  while(order.size()<4)order.add("");return order;
+ }
+ void moveSeat(int target){
+  if(room==null)return;DocumentReference ref=table(roomId);
+  db.runTransaction(tx->{DocumentSnapshot s=tx.get(ref);
+   if(!"waiting".equals(s.getString("status"))||!seats(s).contains(uid))throw new IllegalStateException("Platzwechsel nicht möglich.");
+   if(!(s.get("seatOrder") instanceof List))throw new IllegalStateException("Bitte einen neuen Tisch erstellen.");
+   List<String> order=lobbyOrder(s);if(!order.get(target).isEmpty())throw new IllegalStateException("Platz bereits belegt.");
+   int old=order.indexOf(uid);if(old<0)throw new IllegalStateException("Kein eigener Platz.");
+   order.set(old,"");order.set(target,uid);tx.update(ref,"seatOrder",order);return null;
+  }).addOnFailureListener(this::error);
+ }
  void avatar(LinearLayout row,String player,int seat){
   LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setGravity(17);
   row.addView(box,new LinearLayout.LayoutParams(0,-2,1));
@@ -250,8 +271,24 @@ public class KlaberOnlineActivity extends Activity {
   init();boolean playing="playing".equals(room.getString("status"));title(playing?"Magyar Kláber · Spiel":"Spieltisch");
   List<String> players=seats(room);
   if(playing&&view!=null&&view.get("seats") instanceof List)players=new ArrayList<>((List<String>)view.get("seats"));
-  if(!playing){LinearLayout row=new LinearLayout(this);column.addView(row);
-  for(int i=0;i<4;i++){if(i<players.size())avatar(row,players.get(i),i+1);else{TextView empty=new TextView(this);empty.setText("Platz "+(i+1)+"\nFrei");empty.setTextColor(cream);empty.setGravity(17);row.addView(empty,new LinearLayout.LayoutParams(0,dp(60),1));}}}
+  if(!playing){
+   List<String> order=lobbyOrder(room);
+   String[] labels=new String[4];for(int i=0;i<4;i++)labels[i]=order.get(i).isEmpty()?"Frei":order.get(i).equals(uid)?"Du":display(players,players.indexOf(order.get(i)));
+   KlaberTableView preview=new KlaberTableView(this,Collections.emptyList(),0,labels);
+   column.addView(preview,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
+   for(int i=0;i<4;i++){final int index=i;String player=order.get(i);
+    if(player.isEmpty())continue;
+    Map<String,Object> cached=profiles.get(player);
+    if(cached!=null)preview.setSeat(i,player.equals(uid)?"Du":String.valueOf(cached.get("name")),decode((String)cached.get("photo")));
+    else db.collection("klaberProfiles").document(player).get().addOnSuccessListener(s->{if(!s.exists())return;
+     profiles.put(player,s.getData());preview.setSeat(index,player.equals(uid)?"Du":s.getString("name"),decode(s.getString("photo")));});
+   }
+   for(int i=0;i<4;i++){final int seat=i;String player=order.get(i);
+    if(player.isEmpty())btn("Platz "+(i+1)+" · Frei · Platz wählen",()->moveSeat(seat));
+    else{line("Platz "+(i+1)+" · "+(player.equals(uid)?"Du":display(players,players.indexOf(player))));
+     if(player.equals(uid))line("Dein Platz · Partner gegenüber");}
+   }
+  }
   if(!playing){
    line(players.size()+" / 4 Spieler · Partner sitzen gegenüber");
    if(host)line("Der Tischleiter muss während des Spiels in der Online-Ansicht bleiben.");
@@ -271,6 +308,15 @@ public class KlaberOnlineActivity extends Activity {
    String[] names=new String[4];for(int i=0;i<4;i++)names[i]=display(players,(i+my+4)%4);
    int relativeLeader=(num("leader")-my+4)%4;
    KlaberTableView tableView=new KlaberTableView(this,tableCards,relativeLeader,names);
+   if(tr>=0&&bidder>=0)tableView.setTrump((bidder-my+4)%4,Suit.values()[tr]);
+   int seq=num("callSeq"),cs=num("callSeat");
+   if(seq!=lastCallSeq&&cs>=0){lastCallSeq=seq;String call=String.valueOf(view.get("callText"));
+    lastCallText=call;lastCallSeat=(cs-my+4)%4;callTime=android.os.SystemClock.uptimeMillis();audio.say(call);}
+   long remain=2200-(android.os.SystemClock.uptimeMillis()-callTime);
+   if(remain>0&&lastCallSeat>=0)tableView.setCall(lastCallSeat,lastCallText,remain);
+   int tricks=num("tricks");
+   if(lastTricks>=0&&tricks>lastTricks&&num("winner")>=0&&(num("winner")-my+4)%2==1)audio.snap();
+   lastTricks=tricks;
    column.addView(tableView,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
    for(int i=0;i<4;i++){final int seat=i;String player=players.get((i+my+4)%4);
     if(player.startsWith("bot:"))continue;
@@ -340,7 +386,7 @@ public class KlaberOnlineActivity extends Activity {
    if(!uid.equals(r.getString("owner")))throw new IllegalStateException("Nur der Tischleiter kann starten.");
    if(reset){if(!old.exists()||!replay(old.getData()).ended)throw new IllegalStateException("Runde läuft noch.");}
    else if(!"waiting".equals(r.getString("status")))throw new IllegalStateException("Bereits gestartet.");
-   List<String> seats=seats(r);while(seats.size()<4)seats.add("bot:"+seats.size());
+   List<String> seats=lobbyOrder(r);for(int i=0;i<4;i++)if(seats.get(i).isEmpty())seats.set(i,"bot:"+i);
    boolean[] bots=new boolean[4];for(int i=0;i<4;i++)bots[i]=seats.get(i).startsWith("bot:");
    OnlineGame g=new OnlineGame(seed,bots);g.automatic();
    Map<String,Object> st=new HashMap<>();st.put("seed",seed);st.put("seats",seats);st.put("events",new ArrayList<String>());
@@ -377,7 +423,9 @@ public class KlaberOnlineActivity extends Activity {
   if(host){new AlertDialog.Builder(this).setMessage("Tisch für alle schließen?").setNegativeButton("Abbrechen",null).setPositiveButton("Schließen",(d,w)->closeTable(id)).show();return;}
   db.runTransaction(tx->{DocumentSnapshot s=tx.get(table(id));
    if(!"waiting".equals(s.getString("status")))throw new IllegalStateException("Spiel läuft bereits.");
-   List<String> players=seats(s);players.remove(uid);tx.update(table(id),"players",players);return null;
+   List<String> players=seats(s);players.remove(uid);
+   if(s.get("seatOrder") instanceof List){List<String> order=lobbyOrder(s);order.set(order.indexOf(uid),"");tx.update(table(id),"players",players,"seatOrder",order);}
+   else tx.update(table(id),"players",players);return null;
   }).addOnSuccessListener(v->{forget();home();}).addOnFailureListener(this::error);
  }
  void closeTable(String id){

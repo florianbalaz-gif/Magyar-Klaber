@@ -52,7 +52,7 @@ final class KlaberCardArt {
   symbol(c,p,card.suit,r.left+w*.145f,r.top+h*.235f,w*.072f,color);c.restore();
   // Keep the printed paper opaque during bidding and when waiting.
  }
-    private static void symbol(Canvas c,Paint p,Suit suit,float x,float y,float s,int color){
+    static void symbol(Canvas c,Paint p,Suit suit,float x,float y,float s,int color){
         c.save();c.translate(x,y);c.scale(s,s);p.setColor(color);p.setStyle(Paint.Style.FILL);
         Path path=new Path();
         switch(suit){

@@ -37,15 +37,40 @@ service cloud.firestore {
     && request.resource.data.from == me() && request.resource.data.to is string
     && request.resource.data.createdAt == request.time && owner(request.resource.data.table);
   }
+  function validSeats(order, players) {
+   return order is list && order.size() == 4 && players is list
+    && order.hasOnly(players + ['']) && order.hasAll(players)
+    && order.toSet().difference([''].toSet()).size() == players.size();
+  }
+  function ownSlotChange(before, after, i) {
+   return before[i] == after[i] || (before[i] in ['', me()] && after[i] in ['', me()]);
+  }
+  function ownSlots(before, after) {
+   return before is list && after is list && before.size() == 4 && after.size() == 4
+    && ownSlotChange(before,after,0) && ownSlotChange(before,after,1)
+    && ownSlotChange(before,after,2) && ownSlotChange(before,after,3);
+  }
   match /klaberTables/{id} {
    allow get: if signed();
    allow list: if signed() && resource.data.public == true;
-   allow create: if signed() && request.resource.data.keys().hasOnly(['owner','players','public','status','createdAt'])
+   allow create: if signed() && request.resource.data.keys().hasOnly(['owner','players','public','status','createdAt','seatOrder'])
     && request.resource.data.owner == me() && request.resource.data.players == [me()]
+    && (!('seatOrder' in request.resource.data) || request.resource.data.seatOrder == [me(),'','',''])
     && request.resource.data.public is bool && request.resource.data.status == 'waiting'
     && request.resource.data.createdAt == request.time;
    allow update: if signed() && (
-    (resource.data.status == 'waiting' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])
+    (resource.data.status == 'waiting' && 'seatOrder' in resource.data
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatOrder'])
+     && me() in resource.data.players
+     && validSeats(request.resource.data.seatOrder,resource.data.players)
+     && ownSlots(resource.data.seatOrder,request.resource.data.seatOrder))
+    || (resource.data.status == 'waiting'
+     && ((('seatOrder' in resource.data)
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players','seatOrder'])
+       && validSeats(request.resource.data.seatOrder,request.resource.data.players)
+       && ownSlots(resource.data.seatOrder,request.resource.data.seatOrder))
+      || (!('seatOrder' in resource.data)
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players'])))
      && request.resource.data.players is list && (
       (!(me() in resource.data.players) && resource.data.players.size() < 4
        && request.resource.data.players == resource.data.players + [me()])

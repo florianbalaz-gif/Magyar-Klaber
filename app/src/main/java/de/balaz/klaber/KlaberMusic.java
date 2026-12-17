@@ -10,7 +10,7 @@ final class KlaberMusic {
  void volume(float v){volume=Math.max(0,Math.min(1,v));if(player!=null)player.setVolume(volume,volume);}
  void start(){
   if(player!=null)return;
-  try{player=MediaPlayer.create(context,R.raw.violin_csardas);
+  try{player=MediaPlayer.create(context,R.raw.cafe_quartet);
    if(player!=null){player.setLooping(true);player.setVolume(volume,volume);player.start();}
   }catch(RuntimeException e){stop();}
  }

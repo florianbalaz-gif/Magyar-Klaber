@@ -8,39 +8,34 @@ import de.balaz.klaber.KlaberRules.*;
 public class MainActivity extends Activity {
  final android.os.Handler gameHandler=new android.os.Handler(android.os.Looper.getMainLooper());
  private KlaberMusic music;
+ private GameAudio audio;
+ private int callSeat=-1;private String callText="";private long callUntil;
  boolean musicEnabled=true, musicResumed=false;
- private void syncMusic(){if(musicResumed && musicEnabled){music.volume(getPreferences(0).getFloat("musicVolume",.35f));music.start();}else music.stop();}
+ private void syncMusic(){if(musicResumed){float v=GameAudio.volume(this,"music");music.volume(v);if(v>0)music.start();else music.stop();}else music.stop();}
  @Override protected void onResume(){super.onResume();musicResumed=true;syncMusic();}
  @Override protected void onPause(){musicResumed=false;music.stop();super.onPause();}
  private void settings(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(32,16,32,8);
-  ScrollView scroll=new ScrollView(this);scroll.addView(box);
-  Switch musicToggle=new Switch(this);musicToggle.setText("Geigenmusik");musicToggle.setChecked(musicEnabled);box.addView(musicToggle);
-  SeekBar slider=new SeekBar(this);slider.setContentDescription("Musiklautstärke");slider.setMax(100);
-  slider.setProgress(Math.round(getPreferences(0).getFloat("musicVolume",.35f)*100));box.addView(slider);slider.setEnabled(musicEnabled);
-  musicToggle.setOnCheckedChangeListener((b,on)->{musicEnabled=on;slider.setEnabled(on);getPreferences(0).edit().putBoolean("musicEnabled",on).apply();syncMusic();});
-  slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-   public void onProgressChanged(SeekBar s,int value,boolean user){if(user){float v=value/100f;music.volume(v);getPreferences(0).edit().putFloat("musicVolume",v).apply();}}
-   public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
-  });
-  Switch calls=new Switch(this);calls.setText("Spielrufe");calls.setChecked(sound);box.addView(calls);
-  calls.setOnCheckedChangeListener((b,on)->{sound=on;getPreferences(0).edit().putBoolean("sound",on).apply();});
+  addVolume(box,"Musik","music");addVolume(box,"SFX · Sprache und Spieleffekte","sfx");
   Switch mobile=new Switch(this);mobile.setText("Updates über mobile Daten");mobile.setChecked(StartupUpdate.mobileAllowed(this));box.addView(mobile);
   mobile.setOnCheckedChangeListener((b,on)->getSharedPreferences("updates",MODE_PRIVATE).edit().putBoolean("mobileAllowed",on).apply());
-  TextView info=new TextView(this);info.setText("Standardmäßig WLAN. Mobile Downloads verbrauchen Datenvolumen. Roaming bleibt gesperrt.");box.addView(info);
-  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Einstellungen").setView(scroll)
-   .setNegativeButton("Fertig",null).setPositiveButton("Updates prüfen",(d,w)->StartupUpdate.check(this,()->{},true)).create();
-  if(account.user()!=null)dialog.setButton(android.app.AlertDialog.BUTTON_NEUTRAL,"Konto",(android.content.DialogInterface.OnClickListener)(d,w)->accountSettings());
-  dialog.show();
+  if(account.user()!=null){Button profile=new Button(this);profile.setText("Spielerprofil");box.addView(profile);
+   profile.setOnClickListener(v->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class).putExtra("profile",true)));}
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Einstellungen").setView(box)
+   .setNegativeButton("Fertig",null).setPositiveButton("Updates prüfen",(d,w)->StartupUpdate.check(this,()->{},true)).create();dialog.show();
  }
- private void accountSettings(){
-  new android.app.AlertDialog.Builder(this).setTitle("Google-Konto")
-   .setMessage(account.user()==null?"":account.user().getDisplayName())
-   .setNegativeButton("Zurück",(d,w)->settings())
-   .setNeutralButton("Abmelden",(d,w)->account.logout(this::menu))
-   .setPositiveButton("Spielerprofil",(d,w)->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class).putExtra("profile",true))).show();
+ private void addVolume(LinearLayout box,String title,String key){
+  TextView label=new TextView(this);label.setText(title);box.addView(label);
+  SeekBar slider=new SeekBar(this);slider.setContentDescription(title);slider.setMax(100);
+  slider.setProgress(Math.round(GameAudio.volume(this,key)*100));box.addView(slider);
+  slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar s,int value,boolean user){if(user){
+    float v=value/100f;GameAudio.prefs(MainActivity.this).edit().putFloat(key,v).apply();
+    if(key.equals("music")){music.volume(v);syncMusic();}}}
+   public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
+  });
  }
- android.speech.tts.TextToSpeech voice; boolean voiceReady=false,sound=true,gameActive=false,bidWaiting=false;
+ boolean sound=true,gameActive=false,bidWaiting=false;
  List<List<Meld>> availableMelds=new ArrayList<>(),calledMelds=new ArrayList<>();
  boolean[] meldCalled=new boolean[4];
  String lastBid="",notice="";
@@ -48,7 +43,7 @@ public class MainActivity extends Activity {
  List<List<Card>> hands=new ArrayList<>(); List<Card> played=new ArrayList<>();
  KlaberTrick trick; int leader,round; KlaberKontra kontra; int[] meldPoints=new int[2]; boolean[] bellaEligible=new boolean[4],bellaCalled=new boolean[4]; int[] bellaPoints=new int[2]; int[] score=new int[2];
  String[] suits={"Eichel","Blatt","Schellen","Herz"}, ranks={"7","8","9","10","Unter","Ober","König","Ass"};
- public void onCreate(Bundle b){super.onCreate(b);music=new KlaberMusic(this);KlaberCardArt.init(this);musicEnabled=getPreferences(0).getBoolean("musicEnabled",true);sound=getPreferences(0).getBoolean("sound",true);voice=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&voice!=null){voiceReady=voice.setLanguage(java.util.Locale.GERMAN)>=0;}});account=new KlaberAuth(this);base();label("MAGYAR KLÁBER");label("Suche nach Updates …");StartupUpdate.check(this,()->menu());}
+ public void onCreate(Bundle b){super.onCreate(b);music=new KlaberMusic(this);audio=new GameAudio(this);KlaberCardArt.init(this);musicEnabled=getPreferences(0).getBoolean("musicEnabled",true);sound=getPreferences(0).getBoolean("sound",true);account=new KlaberAuth(this);base();label("MAGYAR KLÁBER");label("Suche nach Updates …");StartupUpdate.check(this,()->menu());}
  void base(){root=new LinearLayout(this);root.setOrientation(1);root.setPadding(16,24,16,16);root.setBackgroundColor(0xff103c32);setContentView(root);if(android.os.Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets z=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(16,24+z.top,16,16+z.bottom);return i;});}
  void scrollableBase(){
   base();
@@ -78,33 +73,38 @@ public class MainActivity extends Activity {
   }
   button("Mit 3 KI spielen",this::start);
   button("Einstellungen",this::settings);
-  label("V2.7 · Magyar Kláber");signature();
+  label("V2.8 · Magyar Kláber");signature();
  }
  @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
- @Override protected void onDestroy(){music.stop();gameHandler.removeCallbacksAndMessages(null);if(voice!=null){voice.stop();voice.shutdown();}if(lobby!=null)lobby.close();super.onDestroy();}
- void start(){gameHandler.removeCallbacksAndMessages(null);gameActive=true;bidWaiting=false;lastBid="";notice="";deal=new KlaberDeal(new Random());deal.initial(0);bidding=new KlaberBidding(0);score=new int[2];round=0;bidScreen();}
+ @Override protected void onDestroy(){music.stop();if(audio!=null)audio.close();gameHandler.removeCallbacksAndMessages(null);if(lobby!=null)lobby.close();super.onDestroy();}
+ void start(){gameHandler.removeCallbacksAndMessages(null);gameActive=true;callUntil=0;bidWaiting=false;lastBid="";notice="";deal=new KlaberDeal(new Random());deal.initial(0);bidding=new KlaberBidding(0);score=new int[2];round=0;bidScreen();}
  String playerName(int p){return new String[]{"Du","KI 1","Partner","KI 2"}[p];}
- void announce(String words){if(sound&&voiceReady&&voice!=null)voice.speak(words,android.speech.tts.TextToSpeech.QUEUE_ADD,null,java.util.UUID.randomUUID().toString());}
+ void announce(String words){if(audio!=null)audio.say(words);}
+ void callAt(int seat,String words){callSeat=seat;callText=words;callUntil=android.os.SystemClock.uptimeMillis()+2200;}
+ void decorate(KlaberTableView table){
+  if(bidding!=null&&bidding.finished()&&!bidding.redeal())table.setTrump(bidding.winner(),bidding.trump());
+  long left=callUntil-android.os.SystemClock.uptimeMillis();if(left>0)table.setCall(callSeat,callText,left);
+ }
  String meldName(Meld m){switch(m.length){case 3:return "Terz";case 4:return "Quart";case 5:return "Quint";case 6:return "Sixt";default:return m.length+"er Folge";}}
  String meldText(List<Meld> list){List<String> names=new ArrayList<>();for(Meld m:list)names.add(meldName(m));return android.text.TextUtils.join(" · ",names);}
- void applyBid(int p,int value){bidding.bid(p,value);lastBid=playerName(p)+": "+(value==0?"Passe":value+" · "+suits[value-1]);if(p!=0)announce(value==0?"Passe":suits[value-1]);bidScreen();}
+ void applyBid(int p,int value){bidding.bid(p,value);callAt(p,value==0?"Passe":suits[value-1]);lastBid=playerName(p)+": "+(value==0?"Passe":value+" · "+suits[value-1]);if(p!=0)announce(value==0?"Passe":suits[value-1]);bidScreen();}
  void bidScreen(){
  if(!gameActive)return;
  if(bidding.finished()){if(bidding.redeal()){base();label("Alle passen");button("Neu geben",()->start());return;}trump=bidding.trump();kontra=new KlaberKontra(bidding.winner()%2);deal.finish(0);hands.clear();availableMelds.clear();calledMelds.clear();meldCalled=new boolean[4];meldPoints=new int[2];for(int p=0;p<4;p++){List<Card> h=deal.hand(p);KlaberDeal.sort(h,trump);hands.add(h);availableMelds.add(KlaberMelds.detect(h));calledMelds.add(new ArrayList<>());}bellaPoints=new int[2];bellaCalled=new boolean[4];for(int p=0;p<4;p++)bellaEligible[p]=KlaberMelds.hasBella(hands.get(p),trump);leader=0;newTrick();advance("Trumpf: "+suits[trump.ordinal()]);return;}
- scrollableBase();root.addView(new KlaberTableView(this),new LinearLayout.LayoutParams(-1,(int)(220*getResources().getDisplayMetrics().density)));label("Reizen · "+bidding.highestBid());label(lastBid.isEmpty()?"Wer bietet zuerst?":lastBid);label("Am Zug: "+playerName(bidding.currentPlayer()));root.addView(new KlaberHandView(this,deal.hand(0),deal.hand(0),null),new LinearLayout.LayoutParams(-1,(int)(185*getResources().getDisplayMetrics().density)));
+ scrollableBase();KlaberTableView bidTable=new KlaberTableView(this);decorate(bidTable);root.addView(bidTable,new LinearLayout.LayoutParams(-1,(int)(220*getResources().getDisplayMetrics().density)));label("Reizen · "+bidding.highestBid());label(lastBid.isEmpty()?"Wer bietet zuerst?":lastBid);label("Am Zug: "+playerName(bidding.currentPlayer()));root.addView(new KlaberHandView(this,deal.hand(0),deal.hand(0),null),new LinearLayout.LayoutParams(-1,(int)(185*getResources().getDisplayMetrics().density)));
  if(bidding.currentPlayer()==0){for(int i=bidding.highestBid()+1;i<=4;i++){final int k=i;button(i+" · "+suits[i-1],()->{if(bidding.currentPlayer()==0)applyBid(0,k);});}button("Passen",()->{if(bidding.currentPlayer()==0)applyBid(0,0);});}
  else{int p=bidding.currentPlayer();gameHandler.postDelayed(()->{if(gameActive&&!bidding.finished()&&bidding.currentPlayer()==p)applyBid(p,KlaberAI.bid(deal.hand(p),bidding.highestBid()));},750);}
  }
- void declare(int p,boolean yes){if(meldCalled[p])return;meldCalled[p]=true;if(yes){calledMelds.get(p).addAll(availableMelds.get(p));if(!calledMelds.get(p).isEmpty()){notice=playerName(p)+": "+meldText(calledMelds.get(p));announce(meldText(calledMelds.get(p)));}}}
+ void declare(int p,boolean yes){if(meldCalled[p])return;meldCalled[p]=true;if(yes){calledMelds.get(p).addAll(availableMelds.get(p));if(!calledMelds.get(p).isEmpty()){notice=playerName(p)+": "+meldText(calledMelds.get(p));callAt(p,meldText(calledMelds.get(p)));announce(meldText(calledMelds.get(p)));}}}
  void scoreMelds(){List<Meld> a=new ArrayList<>(),b=new ArrayList<>();for(int p=0;p<4;p++)(p%2==0?a:b).addAll(calledMelds.get(p));meldPoints=KlaberRules.meldScores(a,b,Comparator.comparingInt(x->x==trump?4:x.ordinal()));}
  void newTrick(){played.clear();trick=new KlaberTrick(leader,trump);}
- void callBella(int p){if(bellaEligible[p]&&!bellaCalled[p]){bellaCalled[p]=true;bellaPoints[p%2]+=20;notice=playerName(p)+": BELLA!";announce("Bella");}}
+ void callBella(int p){if(bellaEligible[p]&&!bellaCalled[p]){bellaCalled[p]=true;bellaPoints[p%2]+=20;notice=playerName(p)+": BELLA!";callAt(p,"Bella");announce("Bella");}}
  void play(int p,Card c){if(!meldCalled[p])declare(p,false);trick.play(p,c,hands.get(p));played.add(c);if(p!=0&&c.suit==trump&&(c.rank==Rank.KING||c.rank==Rank.OBER))callBella(p);}
  void advance(String msg){
  if(!gameActive)return;
  gameHandler.removeCallbacksAndMessages(null);
  if(trick.complete()){
-   int w=trick.winner();round++;score[w%2]+=trick.points()+(round==8?10:0);
+   int w=trick.winner();if(w%2==1)audio.snap();round++;score[w%2]+=trick.points()+(round==8?10:0);
    if(round==1)scoreMelds();
    render(playerName(w)+" gewinnt den Stich",false);
    gameHandler.postDelayed(()->{if(!gameActive)return;if(round==8){finishRound();return;}leader=w;newTrick();notice="";advance(playerName(w)+" spielt aus");},1500);
@@ -117,9 +117,9 @@ public class MainActivity extends Activity {
  }
  void render(String msg,boolean myTurn){
  base();label("Trumpf: "+suits[trump.ordinal()]+" · "+score[0]+" : "+score[1]);label("Trumpf gewählt von: "+playerName(bidding.winner()));label(msg);label("Stich "+Math.min(8,round+(trick.complete()?0:1))+"/8 · Spielwert ×"+kontra.multiplier());
- if(!notice.isEmpty()){TextView call=new TextView(this);call.setText(notice);call.setTextSize(21);call.setGravity(Gravity.CENTER);call.setTextColor(0xffffd477);root.addView(call);call.setAlpha(.35f);call.animate().alpha(1).setDuration(350).start();}
- if(!trick.complete()&&kontra.canCall(0))button(new String[]{"KONTRA","REKONTRA","SUBKONTRA","HIRSCHKONTRA"}[kontra.level()],()->{if(trick.complete()||!kontra.canCall(0))return;notice=kontra.call(0)+"!";announce(notice);render("Spielwert ×"+kontra.multiplier(),trick.next()==0);});
- root.addView(new KlaberTableView(this,played,leader),new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
+
+ if(!trick.complete()&&kontra.canCall(0))button(new String[]{"KONTRA","REKONTRA","SUBKONTRA","HIRSCHKONTRA"}[kontra.level()],()->{if(trick.complete()||!kontra.canCall(0))return;notice=kontra.call(0)+"!";callAt(0,notice);announce(notice);render("Spielwert ×"+kontra.multiplier(),trick.next()==0);});
+ KlaberTableView table=new KlaberTableView(this,played,leader);decorate(table);root.addView(table,new LinearLayout.LayoutParams(-1,KlaberTableView.preferredHeight(this)));
  if(myTurn&&!meldCalled[0]&&!availableMelds.get(0).isEmpty())button(meldText(availableMelds.get(0))+" melden",()->{declare(0,true);render("Du bist am Zug",true);});
  if(!trick.complete()&&bellaEligible[0]&&!bellaCalled[0])button("BELLA!",()->{callBella(0);render(msg,trick.next()==0);});
  List<Card> legal=myTurn?KlaberRules.legalCards(hands.get(0),played.isEmpty()?null:played.get(0).suit,trump):Collections.emptyList();
