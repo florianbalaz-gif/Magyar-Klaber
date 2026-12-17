@@ -11,7 +11,7 @@ public class KlaberTableView extends View {
  public static int preferredHeight(Context c){
   float density=c.getResources().getDisplayMetrics().density;
   int width=c.getResources().getDisplayMetrics().widthPixels;
-  return Math.round(Math.min(260*density,Math.max(170*density,width*.58f)));
+  return Math.round(Math.min(440*density,Math.max(240*density,(width-32)*.96f)));
  }
  private final Bitmap[] photos=new Bitmap[4];
  public void setSeat(int seat,String name,Bitmap photo){if(seat<0||seat>3)return;names[seat]=name;photos[seat]=photo;invalidate();}
@@ -52,7 +52,7 @@ public class KlaberTableView extends View {
   fill(c,new RectF(3*u,3*u,w-3*u,h-3*u),0xffbd9450,7*u);
   RectF felt=new RectF(4*u,4*u,w-4*u,h-4*u);
   p.setShader(new RadialGradient(w/2,h/2,Math.max(w,h)*.65f,0xff357355,0xff092c23,Shader.TileMode.CLAMP));c.drawRoundRect(felt,6*u,6*u,p);p.setShader(null);
-  float r=Math.min(9*u,w*.085f);float[] xs={w*.5f,w*.13f,w*.5f,w*.87f};float[] ys={h-r*1.35f,h*.49f,r*1.35f,h*.49f};
+  float r=Math.min(8*u,w*.085f);float[] xs={w*.5f,w*.13f,w*.5f,w*.87f};float[] ys={h-r*1.35f,h*.49f,r*1.35f,h*.49f};
   for(int i=0;i<4;i++){if(photos[i]==null)portrait(c,xs[i],ys[i],r,i);
    else {Paint pic=new Paint(3);pic.setColor(0xffc7a263);c.drawCircle(xs[i],ys[i],r*1.08f,pic);
     c.save();Path clip=new Path();clip.addCircle(xs[i],ys[i],r*.94f,Path.Direction.CW);c.clipPath(clip);
@@ -60,7 +60,7 @@ public class KlaberTableView extends View {
     c.drawBitmap(b,src,new RectF(xs[i]-r,ys[i]-r,xs[i]+r,ys[i]+r),pic);c.restore();}
    float ly=i==0?ys[i]-r*1.13f:ys[i]+r*1.65f;label(c,names[i],xs[i],ly,Math.min(3.2f*u,14*u));}
   if(cards.isEmpty()){label(c,"MAGYAR KLÁBER",w/2,h*.54f,5*u);}
-  else{float cw=Math.min(w*.16f,h*.16f),ch=cw*1.48f;float[] cx={w*.5f,w*.36f,w*.5f,w*.64f},cy={h*.66f,h*.48f,h*.32f,h*.48f};
+  else{float cw=Math.min(w*.205f,h*.205f),ch=cw*1.48f;float[] cx={w*.5f,w*.32f,w*.5f,w*.68f},cy={h*.72f,h*.5f,h*.28f,h*.5f};
    for(int i=0;i<cards.size();i++){int seat=(leader+i)%4;KlaberCardArt.draw(c,new RectF(cx[seat]-cw/2,cy[seat]-ch/2,cx[seat]+cw/2,cy[seat]+ch/2),cards.get(i),true);}}
  }
 }

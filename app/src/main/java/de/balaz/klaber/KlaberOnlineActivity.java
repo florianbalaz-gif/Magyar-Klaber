@@ -282,7 +282,7 @@ public class KlaberOnlineActivity extends Activity {
    if(num("winner")>=0)line("Letzter Stich: "+display(players,num("winner")));
    boolean bidding=Boolean.TRUE.equals(view.get("bidding"));
    if(bidding){List<Card> hand=cards("hand");line("Deine Karten");
-    column.addView(new KlaberHandView(this,hand,Collections.emptyList(),null),new LinearLayout.LayoutParams(-1,dp(170)));}
+    column.addView(new KlaberHandView(this,hand,Collections.emptyList(),null),new LinearLayout.LayoutParams(-1,dp(230)));}
    if(Boolean.TRUE.equals(view.get("ended"))){
     line("Endstand: "+view.get("scores"));
     if(host)btn("Neue Runde",()->resetGame(roomId));
@@ -297,7 +297,7 @@ public class KlaberOnlineActivity extends Activity {
     List<Card> hand=cards("hand"),legal=cards("legal");
     if(!bidding&&!hand.isEmpty()){
      line("Deine Karten · Antippen zum Spielen");
-     column.addView(new KlaberHandView(this,hand,legal,c->send("P",OnlineGame.id(c))),new LinearLayout.LayoutParams(-1,dp(170)));
+     column.addView(new KlaberHandView(this,hand,legal,c->send("P",OnlineGame.id(c))),new LinearLayout.LayoutParams(-1,dp(230)));
     }
     line("Stich "+Math.min(8,num("tricks")+1)+" / 8 · Punkte "+view.get("scores"));
    }

@@ -16,9 +16,9 @@ public final class KlaberHandView extends View {
  public KlaberHandView(Context context,List<Card> cards,List<Card> legal,Listener listener){super(context);this.cards=new ArrayList<>(cards);this.legal=new ArrayList<>(legal);this.listener=listener;setContentDescription("Handkarten");}
  @Override protected void onDraw(Canvas canvas){
  super.onDraw(canvas);bounds.clear();angles.clear();int n=cards.size();if(n==0)return;
- float w=getWidth(),h=getHeight(),ch=Math.min(h*.83f, (w-16)/(1+Math.max(0,n-1)*.43f)*1.52f),cw=ch/1.52f;
- float step=n==1?0:Math.min(cw*.72f,(w-cw-16)/(n-1));float start=(w-cw-step*(n-1))/2;
- for(int i=0;i<n;i++){Card card=cards.get(i);float offset=i-(n-1)/2f,angle=offset*2.2f,y=(h-ch)/2-Math.abs(offset)*h*.008f;
+ float w=getWidth(),h=getHeight(),ch=Math.min(h*.94f, (w-16)/(1+Math.max(0,n-1)*.36f)*1.52f),cw=ch/1.52f;
+ float step=n==1?0:Math.min(cw*.76f,(w-cw-16)/(n-1));float start=(w-cw-step*(n-1))/2;
+ for(int i=0;i<n;i++){Card card=cards.get(i);float offset=i-(n-1)/2f,angle=offset*1.5f,y=(h-ch)/2-Math.abs(offset)*h*.008f;
  RectF r=new RectF(start+i*step,y,start+i*step+cw,y+ch);bounds.add(r);angles.add(angle);
  canvas.save();canvas.rotate(angle,r.centerX(),r.centerY());
  KlaberCardArt.draw(canvas,r,card,true);
