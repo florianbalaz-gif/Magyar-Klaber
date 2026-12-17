@@ -30,7 +30,7 @@ const id=new URLSearchParams(location.search).get('table');
 const valid=id&&/^[A-Za-z0-9]{20}$/.test(id);
 if(valid){
  document.getElementById('code').textContent='Tischcode · '+id;
- document.getElementById('web').href='/?table='+encodeURIComponent(id);
+ document.getElementById('web').href='https://balaz-klaber.firebaseapp.com/?table='+encodeURIComponent(id);
  document.getElementById('fullrules').href='/rules.html?table='+encodeURIComponent(id);
  const a=document.getElementById('android');a.href='klaber://join?table='+encodeURIComponent(id);a.hidden=false;
 }else{

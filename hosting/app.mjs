@@ -41,6 +41,10 @@ function home(){
 let loginPending=false;
 async function login(usePopup=false){
  if(loginPending)return;
+ if(location.hostname==='balaz-klaber.web.app'){
+  const target=new URL(location.href);target.hostname='balaz-klaber.firebaseapp.com';
+  location.assign(target.href);return;
+ }
  if(!ready)throw Error('Firebase ist derzeit nicht erreichbar.');
  loginPending=true;
  try{
@@ -215,7 +219,7 @@ function render(){
   let panel=el('section',null,'panel');panel.append(el('p',room.players.length+' / 4 Spieler · Partner sitzen gegenüber'));
   a.forEach((p,i)=>{if(!p)panel.append(actions(button('Platz '+(i+1)+' wählen',()=>moveSeat(i))));});
   let code=el('input');code.readOnly=true;code.value=roomId;
-  let link=location.origin+'/invite.html?table='+encodeURIComponent(roomId);
+  let link='https://balaz-klaber.firebaseapp.com/invite?table='+encodeURIComponent(roomId);
   let whatsapp=el('a','Über WhatsApp einladen','button');whatsapp.href='https://wa.me/?text='+encodeURIComponent('Komm an meinen Magyar Kláber Tisch! '+link);whatsapp.target='_blank';whatsapp.rel='noopener';
   panel.append(actions(code,button('Einladungslink kopieren',()=>navigator.clipboard.writeText(link)),whatsapp));
   panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html?table='+encodeURIComponent(roomId);})));
@@ -288,4 +292,4 @@ async function init(){
 }
 document.querySelector('#sound').onclick=()=>{muted=!muted;document.querySelector('#sound').textContent=muted?'♫':'♪';if(muted){music.pause();try{speechSynthesis.cancel();}catch{}}else music.play().catch(showError);};
 home();init();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261217-2').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261217-3').catch(()=>{});

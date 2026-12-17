@@ -220,7 +220,7 @@ public class KlaberOnlineActivity extends Activity {
    db.collection("klaberInvites").add(m).addOnSuccessListener(v->msg("Einladung an Freund gesendet")).addOnFailureListener(this::error);return;
   }
   String project=FirebaseApp.getInstance().getOptions().getProjectId();
-  String link="https://"+project+".web.app/invite?table="+id;
+  String link="https://"+project+".firebaseapp.com/invite?table="+id;
   Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"Komm an meinen Magyar Kláber Tisch! "+link);
   try{send.setPackage("com.whatsapp");startActivity(send);}catch(ActivityNotFoundException e){send.setPackage(null);startActivity(Intent.createChooser(send,"Einladung teilen"));}
  }
