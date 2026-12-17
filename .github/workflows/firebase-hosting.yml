@@ -43,6 +43,15 @@ jobs:
           project_id: balaz-klaber
           workload_identity_provider: projects/309112832188/locations/global/workloadIdentityPools/klaber-github/providers/github
           service_account: klaber-hosting-deploy@balaz-klaber.iam.gserviceaccount.com
+      - name: Enable anonymous guest sign-in
+        continue-on-error: true
+        run: |
+          token=$(gcloud auth print-access-token)
+          echo "::add-mask::$token"
+          curl --fail-with-body --silent --show-error -X PATCH \
+            -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+            'https://identitytoolkit.googleapis.com/admin/v2/projects/balaz-klaber/config?updateMask=signIn.anonymous.enabled' \
+            --data '{"signIn":{"anonymous":{"enabled":true}}}' > /dev/null
       - name: Check JavaScript
         run: |
           node --check hosting/app.mjs
