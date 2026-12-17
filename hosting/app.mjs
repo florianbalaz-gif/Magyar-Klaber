@@ -284,7 +284,7 @@ let names=new Map(),photos=new Map();
 let guestStops=new Map();
 async function loadNames(players){
  for(let p of players){if(p.startsWith('bot:')||p===user?.uid||names.has(p))continue;
-  names.set(p,'Spieler');try{let s=await F.getDoc(ref('klaberProfiles',p));if(s.exists()){names.set(p,s.data().name);photos.set(p,s.data().photo);if(roomId)render();return;}
+  names.set(p,'Spieler');try{let s=await F.getDoc(ref('klaberProfiles',p));if(s.exists()){names.set(p,s.data().name);photos.set(p,s.data().photo);if(roomId)render();continue;}
    if(roomId&&!guestStops.has(p)){
     let stop=F.onSnapshot(ref('klaberTables',roomId,'guests',p),g=>{
      if(g.exists()){names.set(p,g.data().name+' · GAST');if(roomId)render();}
