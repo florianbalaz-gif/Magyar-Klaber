@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
   button("Mit 3 KI spielen",this::start);
   button("Spielregeln",()->startActivity(new android.content.Intent(this,RulesActivity.class)));
   button("Einstellungen",this::settings);
-  label("V2.14 · Magyar Kláber");signature();
+  label("V2.15 · Magyar Kláber");signature();
  }
  @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
  @Override protected void onDestroy(){music.stop();if(audio!=null)audio.close();gameHandler.removeCallbacksAndMessages(null);if(lobby!=null)lobby.close();super.onDestroy();}
@@ -94,7 +94,12 @@ public class MainActivity extends Activity {
  void bidScreen(){
  if(!gameActive)return;
  if(bidding.finished()){if(bidding.redeal()){base();label("Alle passen");button("Neu geben",()->start());return;}music.stage(0);trump=bidding.trump();kontra=new KlaberKontra(bidding.winner()%2);deal.finish(0);hands.clear();availableMelds.clear();calledMelds.clear();meldCalled=new boolean[4];meldPoints=new int[2];for(int p=0;p<4;p++){List<Card> h=deal.hand(p);KlaberDeal.sort(h,trump);hands.add(h);availableMelds.add(KlaberMelds.detect(h));calledMelds.add(new ArrayList<>());}bellaPoints=new int[2];bellaCalled=new boolean[4];for(int p=0;p<4;p++)bellaEligible[p]=KlaberMelds.hasBella(hands.get(p),trump);leader=0;newTrick();advance("Trumpf: "+suits[trump.ordinal()]);return;}
- scrollableBase();KlaberTableView bidTable=new KlaberTableView(this);decorate(bidTable);bidTable.setActive(bidding.currentPlayer());if(!dealShown){dealShown=true;bidTable.animateDeal();}root.addView(bidTable,new LinearLayout.LayoutParams(-1,(int)(220*getResources().getDisplayMetrics().density)));label("Reizen · "+bidding.highestBid());label(lastBid.isEmpty()?"Wer bietet zuerst?":lastBid);label("Am Zug: "+playerName(bidding.currentPlayer()));root.addView(new KlaberHandView(this,deal.hand(0),deal.hand(0),null),new LinearLayout.LayoutParams(-1,(int)(185*getResources().getDisplayMetrics().density)));
+ gameBase();KlaberGameLayout layout=(KlaberGameLayout)root;
+ KlaberTableView bidTable=new KlaberTableView(this);decorate(bidTable);bidTable.setActive(bidding.currentPlayer());
+ if(!dealShown){dealShown=true;bidTable.animateDeal();}
+ layout.addBidTable(bidTable);label("Reizen · "+bidding.highestBid());
+ label(lastBid.isEmpty()?"Wer bietet zuerst?":lastBid);label("Am Zug: "+playerName(bidding.currentPlayer()));
+ layout.addBidHand(new KlaberHandView(this,deal.hand(0),deal.hand(0),null));
  if(bidding.currentPlayer()==0){for(int i=bidding.highestBid()+1;i<=4;i++){final int k=i;button(i+" · "+suits[i-1],()->{if(bidding.currentPlayer()==0)applyBid(0,k);});}button("Passen",()->{if(bidding.currentPlayer()==0)applyBid(0,0);});}
  else{int p=bidding.currentPlayer();gameHandler.postDelayed(()->{if(gameActive&&!bidding.finished()&&bidding.currentPlayer()==p)applyBid(p,KlaberAI.bid(deal.hand(p),bidding.highestBid()));},750);}
  }

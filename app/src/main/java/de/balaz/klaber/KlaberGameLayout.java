@@ -13,6 +13,7 @@ import android.widget.TextView;
 /** Shared layout and controls for local and online games. */
 public final class KlaberGameLayout extends LinearLayout {
  private View table,hand;
+ private boolean bidding;
  public KlaberGameLayout(Context context) {
   super(context);
   setOrientation(VERTICAL);
@@ -29,6 +30,12 @@ public final class KlaberGameLayout extends LinearLayout {
  public void addHand(View view) {
   hand=view;addView(view,new LayoutParams(-1,Math.round(230*getResources().getDisplayMetrics().density)));
  }
+ public void addBidTable(View view) {
+  bidding=true;table=view;addView(view,new LayoutParams(-1,Math.round(220*getResources().getDisplayMetrics().density)));
+ }
+ public void addBidHand(View view) {
+  hand=view;addView(view,new LayoutParams(-1,Math.round(185*getResources().getDisplayMetrics().density)));
+ }
  @Override protected void onMeasure(int widthSpec,int heightSpec) {
   if(table!=null&&hand!=null&&MeasureSpec.getMode(heightSpec)==MeasureSpec.EXACTLY) {
    int width=MeasureSpec.getSize(widthSpec), available=MeasureSpec.getSize(heightSpec)-getPaddingTop()-getPaddingBottom();
@@ -40,8 +47,8 @@ public final class KlaberGameLayout extends LinearLayout {
       MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
     used+=child.getMeasuredHeight()+lp.topMargin+lp.bottomMargin;
    }
-   int tableHeight=KlaberTableView.preferredHeight(getContext());
-   int handHeight=Math.round(230*getResources().getDisplayMetrics().density);
+   int tableHeight=bidding?Math.round(220*getResources().getDisplayMetrics().density):KlaberTableView.preferredHeight(getContext());
+   int handHeight=Math.round((bidding?185:230)*getResources().getDisplayMetrics().density);
    float scale=Math.min(1f,Math.max(0,available-used)/(float)(tableHeight+handHeight));
    table.getLayoutParams().height=Math.round(tableHeight*scale);
    hand.getLayoutParams().height=Math.round(handHeight*scale);
