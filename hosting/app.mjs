@@ -12,6 +12,7 @@ function showError(e){
  'auth/popup-closed-by-user':'Das Anmeldefenster wurde geschlossen.',
  'auth/cancelled-popup-request':'Der Anmeldeversuch wurde abgebrochen. Tippe einmal auf „Mit Google anmelden“.',
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
+ if(e?.code==='permission-denied')e=Error('Firebase-Berechtigung verweigert ('+e.code+').');
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
 function clean(){clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
@@ -143,7 +144,9 @@ async function create(pub,invite=null){
  if(invite)await sendInvite(r.id,invite);
 }
 async function sendInvite(id,to){
+ try{
  await F.addDoc(F.collection(db,'klaberInvites'),{from:user.uid,to,table:id,createdAt:F.serverTimestamp()});
+ }catch(e){throw Error('Einladung senden · '+(e.code||e.message));}
  showPresenceMessage('Einladung gesendet.');
 }
 async function randomTable(){
@@ -156,14 +159,14 @@ function order(t){let a=[...(t.seatOrder||t.players)];while(a.length<4)a.push(''
 async function join(id){
  if(!/^[A-Za-z0-9]{20}$/.test(id))throw Error('Ungültiger Einladungscode.');
  if(!profile)throw Error('Bitte zuerst dein Profil speichern.');
- await F.runTransaction(db,async tx=>{
+ try{await F.runTransaction(db,async tx=>{
   let r=table(id),s=await tx.get(r);if(!s.exists())throw Error('Tisch nicht gefunden.');
   let t=s.data();if(t.players.includes(user.uid))return;
   if(t.status!=='waiting'||t.players.length>=4)throw Error('Tisch voll oder gestartet.');
   let players=[...t.players,user.uid];
   if(t.seatOrder){let a=order(t),i=a.indexOf('');if(i<0)throw Error('Kein freier Platz');a[i]=user.uid;tx.update(r,{players,seatOrder:a});}
   else tx.update(r,{players});
- });watch(id);
+ });}catch(e){throw Error('Tisch beitreten · '+(e.code||e.message));}watch(id);
 }
 async function moveSeat(i){
  let id=roomId;await F.runTransaction(db,async tx=>{
