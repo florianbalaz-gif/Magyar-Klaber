@@ -42,7 +42,7 @@ export class Game{
   this.ended=false;this.redeal=false;this.tricks=0;this.leader=0;this.table=[];this.lastTrick=[];
   this.winner=-1;this.lastLeader=0;this.score=[0,0];this.bellaPoints=[0,0];this.meldPoints=[0,0];
   this.declared=[false,false,false,false];this.bella=[false,false,false,false];this.eligible=[false,false,false,false];
-  this.melds=[[],[],[],[]];this.level=0;this.callSeq=0;this.callSeat=-1;this.callText='';
+  this.history=[];this.bidHistory=[];this.melds=[[],[],[],[]];this.level=0;this.callSeq=0;this.callSeat=-1;this.callText='';
  }
  call(p,s){this.callSeat=p;this.callText=s;this.callSeq++;}
  canKontra(p){return this.trump>=0&&!this.ended&&this.level<4&&p%2===(this.bidder%2+1+this.level)%2;}
@@ -50,7 +50,7 @@ export class Game{
   check(p>=0&&p<4&&!this.ended);
   if(this.bidding){
    check(k==='B'&&p===this.turn&&Number.isInteger(v)&&v>=0&&v<=4&&(v===0||v>this.bid));
-   this.call(p,v?suits[v-1]:'Passe');
+   this.bidHistory.push({seat:p,value:v});this.call(p,v?suits[v-1]:'Passe');
    if(v){this.bid=v;this.bidder=p;this.passes=0;}else this.passes++;
    if(v===4||this.passes>=(this.bid?3:4)){
     if(!this.bid){this.ended=true;this.redeal=true;this.bidding=false;return;}
@@ -69,7 +69,9 @@ export class Game{
   if(this.table.length===4){
    let best=0;for(let i=1;i<4;i++)if(strength(this.table[i],suit(this.table[0]),this.trump)>strength(this.table[best],suit(this.table[0]),this.trump))best=i;
    this.winner=(this.leader+best)%4;this.lastLeader=this.leader;this.lastTrick=[...this.table];this.tricks++;
-   this.score[this.winner%2]+=this.table.reduce((a,c)=>a+value(c,this.trump),0)+(this.tricks===8?10:0);
+   const points=this.table.reduce((a,c)=>a+value(c,this.trump),0)+(this.tricks===8?10:0);
+   this.score[this.winner%2]+=points;
+   this.history.push({leader:this.leader,winner:this.winner,cards:[...this.table],points});
    if(this.tricks===1){
     const teams=[[],[]];this.melds.forEach((a,i)=>teams[i%2].push(...a));
     const cmp=(a,b)=>a.length-b.length||a.high-b.high||((a.s===this.trump?4:a.s)-(b.s===this.trump?4:b.s));
@@ -117,6 +119,7 @@ export class Game{
   return {turn,ended:this.ended,redeal:this.redeal,bidding:this.bidding,bid:this.bid,bidder:this.bidder,trump:this.trump,
    leader:this.leader,tricks:this.tricks,callSeat:this.callSeat,callText:this.callText,callSeq:this.callSeq,
    lastLeader:this.lastLeader,lastTrick:[...this.lastTrick],winner:this.winner,level:this.level,
+   history:this.history.map(h=>({...h,cards:[...h.cards]})),bidHistory:this.bidHistory.map(b=>({...b})),
    canKontra:this.canKontra(p),canBella:!this.ended&&this.eligible[p]&&!this.bella[p],
    canMeld:this.trump>=0&&!this.ended&&turn===p&&!this.declared[p]&&melds(hand).length>0,
    hand,legal:turn===p&&!this.ended&&this.trump>=0?legal(hand,this.table.length?suit(this.table[0]):null,this.trump):[],
