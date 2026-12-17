@@ -95,6 +95,15 @@ service cloud.firestore {
      && request.resource.data.status == 'playing')
    );
    allow delete: if signed() && resource.data.owner == me();
+   match /guests/{uid} {
+    allow read: if member(id);
+    allow create, update: if member(id) && me() == uid
+     && request.auth.token.firebase.sign_in_provider == 'anonymous'
+     && request.resource.data.keys().hasOnly(['name'])
+     && request.resource.data.name is string
+     && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 24;
+    allow delete: if signed() && (me() == uid || owner(id));
+   }
    match /private/{doc} { allow read, write: if owner(id); }
    match /views/{uid} {
     allow read: if signed() && (me() == uid || owner(id));
