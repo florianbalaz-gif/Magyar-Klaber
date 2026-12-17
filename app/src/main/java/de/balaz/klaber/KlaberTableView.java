@@ -34,9 +34,9 @@ public class KlaberTableView extends View {
   p.setColor(0xffc7a263);c.drawLine(r.left,r.top,r.right,r.bottom,p);c.drawLine(r.right,r.top,r.left,r.bottom,p);
  }
  private void drawCards(Canvas c,List<KlaberRules.Card> list,int first,float w,float h,float t,boolean collect){
-  float cw=Math.min(w*.17f,h*.22f),ch=cw*1.48f;
-  float[] cx={w*.5f,w*.34f,w*.5f,w*.66f},cy={h*.69f,h*.49f,h*.31f,h*.49f};
-  float[] sx={w*.5f,w*.13f,w*.5f,w*.87f},sy={h*.90f,h*.51f,h*.15f,h*.51f};
+  float cw=Math.min(w*.13f,h*.17f),ch=cw*1.48f;
+  float[] cx={w*.5f,w*.35f,w*.5f,w*.65f},cy={h*.68f,h*.50f,h*.32f,h*.50f};
+  float[] sx={w*.5f,w*.13f,w*.5f,w*.87f},sy={h*.89f,h*.50f,h*.12f,h*.50f};
   float ease=1-(float)Math.pow(1-t,3);
   for(int i=0;i<list.size()&&i<4;i++){int seat=(first+i+4)%4;float x=cx[seat],y=cy[seat],scale=1;
    if(collect){x+=(sx[collectWinner]-x)*ease;y+=(sy[collectWinner]-y)*ease;scale=1-.6f*ease;}
@@ -61,10 +61,10 @@ public class KlaberTableView extends View {
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
   p.setColor(-1);c.drawBitmap(felt,null,new RectF(0,0,w,h),p);
-  float r=Math.min(w*.095f,h*.135f);
+  float r=Math.min(w*.075f,h*.085f);
   float[] xs={w*.5f,w*.13f,w*.5f,w*.87f};
-  float[] ys={h-r*1.35f,h*.51f,r*2.65f,h*.51f};
-  float textSize=Math.max(10*w/360, r*.51f);
+  float[] ys={h*.89f,h*.50f,h*.12f,h*.50f};
+  float textSize=Math.max(9*w/360, r*.57f);
   for(int i=0;i<4;i++){
    float x=xs[i],y=ys[i];
    if(i==trumpSeat&&trump!=null){p.setColor(0xfff6cf73);c.drawCircle(x,y,r*1.17f,p);}
@@ -79,7 +79,14 @@ public class KlaberTableView extends View {
    int size=Math.min(b.getWidth(),b.getHeight());Rect src=new Rect((b.getWidth()-size)/2,(b.getHeight()-size)/2,(b.getWidth()+size)/2,(b.getHeight()+size)/2);
    p.setColor(-1);c.drawBitmap(b,src,new RectF(x-r,y-r,x+r,y+r),p);c.restore();
    float ly=i==0?y-r*1.16f:y+r+textSize;
-   label(c,names[i]==null?"Spieler":names[i],x,ly,textSize);
+   String name=names[i]==null?"Spieler":names[i];
+   p.setTypeface(Typeface.create("serif",Typeface.BOLD));p.setTextSize(textSize);
+   float maxWidth=w*(i==1||i==3?.25f:.42f);
+   if(p.measureText(name)>maxWidth){
+    while(name.length()>1&&p.measureText(name+"…")>maxWidth)name=name.substring(0,name.length()-1);
+    name=name+"…";
+   }
+   label(c,name,x,ly,textSize);
    if(i==trumpSeat&&trump!=null){
     float bx=x+r*.94f,by=y+r*.38f;
     p.setColor(0xffb98a39);c.drawCircle(bx,by,r*.48f,p);
