@@ -206,7 +206,7 @@ function tableVisual(seats,v,my){
  for(let i=0;i<4;i++){let p=seats[(i+my)%4],s=el('div',null,'seat s'+i+(v?.turn===((i+my)%4)?' active':''));
   let img=el('img');let photo=p===user?.uid?profile?.photo:photos.get(p);img.src=photo&&!photo.startsWith('avatar:')?'data:image/jpeg;base64,'+photo:'assets/player_'+avatar(p,i)+'.webp';s.append(img,el('div',playerName(p,i),'seat-name'));
   if(v){s.append(el('small',i%2===0?'Dein Team':'Gegner','seat-team'));}
-  if(v?.bidder===((i+my)%4)&&v.trump>=0){let mark=el('span',null,'trump-mark');mark.title='Trumpf gewählt';mark.append(suitIcon(v.trump));s.append(mark);}
+  if(v?.bidder===((i+my)%4)&&v.trump>=0){let mark=el('span',null,'trump-mark');mark.title='Trumpf gewählt: '+suits[v.trump];mark.append(suitIcon(v.trump));s.append(mark,el('small','Trumpf gewählt','trump-seat-label'));}
   t.append(s);
  }
  if(v)for(let j=0;j<v.table.length;j++){
@@ -267,7 +267,9 @@ function render(){
   let points=el('div',null,'score-points');points.append(el('small','PUNKTE'),el('strong',view.scores[my%2]+' : '+view.scores[1-my%2]));
   score.append(phase,points);root.append(score);
  let info=el('div',null,'game-info');
- if(view.trump>=0){let trump=el('span',null,'trump-info');trump.append(suitIcon(view.trump),el('span','Trumpf · '+suits[view.trump]));trump.title='Gewählt von '+playerName(seats[view.bidder],view.bidder);info.append(trump);}
+ if(view.trump>=0){let trump=el('span',null,'trump-info');trump.append(suitIcon(view.trump),el('span','Trumpf · '+suits[view.trump]));info.append(trump);
+  let chooser=el('span','Gewählt von: '+playerName(seats[view.bidder],view.bidder),'trump-chooser');
+  info.append(chooser);}
  if(view.tricks>0)info.append(button('Letzter Stich',()=>showLastTrick(view,seats,my)));
  root.append(info);
  let grid=el('div',null,'game-grid'),left=el('section',null,'table-area'),right=el('section',null,'panel game-controls');
