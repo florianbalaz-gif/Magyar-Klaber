@@ -1,4 +1,4 @@
-const CACHE='klaber-web-10';
+const CACHE='klaber-web-11';
 const FILES=['/','/invite.html','/rules.html','/geschichte.html','/index.html','/style.css','/app.mjs','/engine.mjs','/manifest.webmanifest',
  '/assets/violin_csardas.mp3','/assets/trick_snap.wav',
  ...['felt_table','player_0','player_1','player_2','player_3','court_0','court_1','court_2','court_3'].map(n=>'/assets/'+n+'.webp')];
