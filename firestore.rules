@@ -8,7 +8,8 @@ service cloud.firestore {
   function owner(id) { return signed() && table(id).owner == me(); }
   function member(id) { return signed() && me() in table(id).players; }
   match /klaberProfiles/{uid} {
-   allow read: if registered();
+   allow get: if signed();
+   allow list: if registered();
    allow create, update: if registered() && me() == uid
     && request.resource.data.keys().hasOnly(['name','nameLower','photo','lastSeen'])
     && request.resource.data.name is string && request.resource.data.name.size() >= 2
