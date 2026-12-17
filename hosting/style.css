@@ -254,3 +254,25 @@ header:has(.online-count) #sound{margin-left:0}
 }
 .card .court-index .rank-mark{font-style:italic;letter-spacing:-.05em}
 .on-table .card .corner{font-size:clamp(7px,1.3vw,13px)}
+
+/* Table feedback and public trick history */
+.reaction-picker{position:relative;display:inline-block;color:#ffe4a9;z-index:8}
+.reaction-picker summary{cursor:pointer;list-style:none;border:1px solid #aa8d50;border-radius:12px;padding:6px 10px;background:#214936;font-size:13px}
+.reaction-picker summary::-webkit-details-marker{display:none}
+.reaction-choices{display:flex;flex-wrap:wrap;gap:4px;padding:7px;background:#12372a;border:1px solid #aa8d50;border-radius:12px;max-width:260px}
+.reaction-choices button{font-size:21px;padding:5px 8px;line-height:1.2}
+.seat-reaction{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:clamp(22px,5vw,38px);filter:drop-shadow(0 2px 3px #0009);z-index:7;pointer-events:none;animation:reaction-pop .2s ease-out}
+@keyframes reaction-pop{from{transform:translateX(-50%) scale(.6)}to{transform:translateX(-50%) scale(1)}}
+.bid-history{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:5px 0}
+.bid-history span,.bid-history strong{border:1px solid #9a814c;border-radius:9px;padding:3px 6px;font-size:12px}
+.bid-history strong{width:100%;color:#ffe1a0}
+.bid-history .best-bid{background:#71592c;color:#fff0c2}
+.game-controls .hand .card:disabled{opacity:.52;filter:grayscale(.35);box-shadow:none}
+.game-controls .hand .card:not(:disabled){box-shadow:0 0 0 2px #f4d276,0 3px 8px #0008}
+.game-controls .bidding-hand .card{opacity:1;filter:none}
+.history-dialog{max-height:85dvh;overflow:auto;width:min(560px,94vw);background:#153e30;color:#f4dfae;border:1px solid #b79655;border-radius:16px;padding:16px}
+.history-dialog::backdrop{background:#071d16bb}
+.history-trick{border-top:1px solid #a88c515c;padding:8px 0}
+.history-trick h3,.history-trick p{margin:4px 0}
+.history-trick .winner{color:#ffe4a9;font-weight:700}
+@media(prefers-reduced-motion:reduce){.seat-reaction{animation:none}}
