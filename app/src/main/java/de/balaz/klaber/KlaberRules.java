@@ -8,7 +8,8 @@ public final class KlaberRules {
   public Card(Suit suit, Rank rank) { this.suit=suit; this.rank=rank; }
  }
  // The Ober of the trump suit is the highest trump and is worth 20 points.
- private static final int[] NORMAL_RANK={0,1,2,3,4,5,6,7};
+ // Normal suit: 7 < 8 < 9 < Unter < Ober < König < 10 < Ass.
+ private static final int[] NORMAL_RANK={0,1,2,6,3,4,5,7};
  private static final int[] TRUMP_RANK={0,1,6,4,2,7,3,5};
  private static final int[] CARD_POINTS={0,0,0,10,2,3,4,11};
  public static int trumpRank(Rank rank){return TRUMP_RANK[rank.ordinal()];}

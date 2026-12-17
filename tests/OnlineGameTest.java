@@ -4,13 +4,28 @@ import de.balaz.klaber.KlaberRules.*;
 public class OnlineGameTest {
  static Card card(Suit s,Rank r){return new Card(s,r);}
  static void testNormalRank(){
-  Rank[] order={Rank.SEVEN,Rank.EIGHT,Rank.NINE,Rank.TEN,Rank.UNDER,Rank.OBER,Rank.KING,Rank.ACE};
+  Rank[] order={Rank.SEVEN,Rank.EIGHT,Rank.NINE,Rank.UNDER,Rank.OBER,Rank.KING,Rank.TEN,Rank.ACE};
   for(Suit suit:Suit.values())for(Suit trump:Suit.values())if(suit!=trump){
    for(int i=1;i<order.length;i++){
     Card lower=card(suit,order[i-1]),higher=card(suit,order[i]);
     if(KlaberRules.strength(higher,suit,trump)<=KlaberRules.strength(lower,suit,trump))
      throw new AssertionError("Normal rank order");
    }
+  }
+ }
+ static void testNormalTenWins(){
+  for(Suit suit:Suit.values())for(Suit trump:Suit.values())if(suit!=trump){
+   Rank[] ranks={Rank.KING,Rank.TEN,Rank.OBER,Rank.UNDER};
+   for(int first=0;first<4;first++){
+    KlaberTrick trick=new KlaberTrick(first,trump);
+    for(int i=0;i<4;i++){
+     int seat=(first+i)%4;Card c=card(suit,ranks[seat]);
+     trick.play(seat,c,new ArrayList<>(Collections.singletonList(c)));
+    }
+    if(trick.winner()!=1)throw new AssertionError("Normal ten must beat king");
+   }
+   if(KlaberRules.strength(card(suit,Rank.ACE),suit,trump)<=KlaberRules.strength(card(suit,Rank.TEN),suit,trump))
+    throw new AssertionError("Normal ace must beat ten");
   }
  }
  static void testCardPoints(){
@@ -39,6 +54,7 @@ public class OnlineGameTest {
  public static void main(String[] args){
   testCardPoints();
   testNormalRank();
+  testNormalTenWins();
   testTrumpOber();
   int played=0,redeals=0;
   for(int seed=0;seed<1000;seed++){
