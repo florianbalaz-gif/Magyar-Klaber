@@ -31,8 +31,8 @@ android {
         applicationId 'de.balaz.klaber'
         minSdk 26
         targetSdk 35
-        versionCode 27
-        versionName '2.16'
+        versionCode 28
+        versionName '2.17'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
