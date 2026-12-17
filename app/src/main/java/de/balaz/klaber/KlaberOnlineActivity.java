@@ -32,19 +32,36 @@ public class KlaberOnlineActivity extends Activity {
   ready();
  }
  void ready(){
-  uid=auth.user().getUid();db=FirebaseFirestore.getInstance();pulse();
+  uid=auth.user().getUid();db=FirebaseFirestore.getInstance();
   if(roomId!=null){watch(roomId);return;}
   if(pendingInvite!=null){String id=pendingInvite;pendingInvite=null;join(id);return;}
   if(getIntent().getBooleanExtra("profile",false)){profile();return;}
-  db.collection("klaberProfiles").document(uid).get().addOnSuccessListener(s->{if(!s.exists())profile();else home();}).addOnFailureListener(e->error(e));
+  db.collection("klaberProfiles").document(uid).get().addOnSuccessListener(s->{if(!s.exists()||s.getString("name")==null||s.getString("name").length()<2||s.getString("name").length()>24)profile();else {startPresence(s);home();}}).addOnFailureListener(e->failure("Spielerprofil laden",e));
  }
  @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("room",roomId);b.putString("invite",pendingInvite);}
+ void startPresence(DocumentSnapshot profile){
+  // Replace legacy profile fields with the schema required by the current rules.
+  String name=profile.getString("name"),lower=profile.getString("nameLower"),photo=profile.getString("photo");
+  if(name==null||name.length()<2||name.length()>24)return;
+  Map<String,Object> data=new HashMap<>();
+  data.put("name",name);data.put("nameLower",name.toLowerCase(Locale.ROOT));
+  data.put("photo",photo==null?"":photo);data.put("lastSeen",FieldValue.serverTimestamp());
+  db.collection("klaberProfiles").document(uid).set(data)
+   .addOnSuccessListener(v->{if(!isFinishing()){presenceReady=true;pulse();}})
+   .addOnFailureListener(e->failure("Online-Status des Profils speichern",e));
+ }
+ void failure(String operation,Exception e){
+  String detail=e instanceof FirebaseFirestoreException?((FirebaseFirestoreException)e).getCode().name():e.getMessage();
+  android.util.Log.e("KlaberOnline",operation,e);
+  if(!isFinishing())msg(operation+" · "+(detail==null?"Verbindung fehlgeschlagen":detail));
+ }
+ boolean presenceReady=false;
  final android.os.Handler presence=new android.os.Handler(android.os.Looper.getMainLooper());
  final Runnable heartbeat=new Runnable(){public void run(){if(db!=null&&uid!=null&&!isFinishing()){
   db.collection("klaberProfiles").document(uid).update("lastSeen",FieldValue.serverTimestamp());
   presence.postDelayed(this,45000);
  }}};
- void pulse(){presence.removeCallbacks(heartbeat);presence.post(heartbeat);}
+ void pulse(){if(!presenceReady)return;presence.removeCallbacks(heartbeat);presence.post(heartbeat);}
  void init(){
   fixedGame=false;
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(green);
@@ -93,7 +110,7 @@ public class KlaberOnlineActivity extends Activity {
   btn("Profil speichern",()->{
    String n=name.getText().toString().trim();if(n.length()<2||n.length()>24){msg("Name muss 2 bis 24 Zeichen haben.");return;}
    Map<String,Object> data=new HashMap<>();data.put("name",n);data.put("nameLower",n.toLowerCase(Locale.ROOT));data.put("photo",myPhoto==null?"":myPhoto);data.put("lastSeen",FieldValue.serverTimestamp());
-   db.collection("klaberProfiles").document(uid).set(data).addOnSuccessListener(v->{profiles.remove(uid);msg("Profil gespeichert");home();}).addOnFailureListener(this::error);
+   db.collection("klaberProfiles").document(uid).set(data).addOnSuccessListener(v->{profiles.remove(uid);msg("Profil gespeichert");presenceReady=true;pulse();home();}).addOnFailureListener(e->failure("Profil speichern",e));
   });
   btn("Zurück",this::home);
  }
@@ -224,7 +241,7 @@ public class KlaberOnlineActivity extends Activity {
   init();title("Tisch wird geladen …");
   roomListener=table(id).addSnapshotListener((s,e)->{
    if(!page.equals("table")||!id.equals(roomId))return;
-   if(e!=null){error(e);return;}if(s==null)return;
+   if(e!=null){failure("Spieltisch lesen",e);return;}if(s==null)return;
    if(!s.exists()){if(!s.getMetadata().isFromCache()){forget();home();msg("Tisch nicht mehr vorhanden.");}return;}
    List<String> seats=seats(s);
    if(!seats.contains(uid)){forget();home();return;}
@@ -265,7 +282,7 @@ public class KlaberOnlineActivity extends Activity {
    List<String> order=lobbyOrder(s);if(!order.get(target).isEmpty())throw new IllegalStateException("Platz bereits belegt.");
    int old=order.indexOf(uid);if(old<0)throw new IllegalStateException("Kein eigener Platz.");
    order.set(old,"");order.set(target,uid);tx.update(ref,"seatOrder",order);return null;
-  }).addOnFailureListener(this::error);
+  }).addOnFailureListener(e->failure("Sitzplatz wechseln",e));
  }
  void avatar(LinearLayout row,String player,int seat){
   LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setGravity(17);
@@ -448,7 +465,7 @@ public class KlaberOnlineActivity extends Activity {
    OnlineGame g=new OnlineGame(seed,bots);g.automatic();
    Map<String,Object> st=new HashMap<>();st.put("seed",seed);st.put("seats",seats);st.put("events",new ArrayList<String>());
    tx.set(state(id),st);if(!reset)tx.update(table(id),"status","playing");publish(tx,id,g,seats);return null;
-  }).addOnFailureListener(this::error);
+  }).addOnFailureListener(e->failure("Spiel starten",e));
  }
  void send(String kind,int value){
   if(sendBusy||roomId==null)return;
@@ -493,7 +510,7 @@ public class KlaberOnlineActivity extends Activity {
    List<String> events=new ArrayList<>((List<String>)data.get("events"));
    events.add(p+"|"+kind+"|"+val);
    tx.update(state(id),"events",events);publish(tx,id,g,seats);tx.delete(command);return null;
-  }).addOnFailureListener(this::error);
+  }).addOnFailureListener(e->failure("Spielzug verarbeiten",e));
  }
  void leave(){
   if(room==null)return;String id=roomId;
