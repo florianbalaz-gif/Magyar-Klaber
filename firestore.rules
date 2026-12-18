@@ -35,9 +35,20 @@ service cloud.firestore {
   }
   match /klaberInvites/{id} {
    allow read: if registered() && (resource.data.to == me() || resource.data.from == me());
-   allow create: if registered() && request.resource.data.keys().hasOnly(['from','to','table','createdAt'])
-    && request.resource.data.from == me() && request.resource.data.to is string
-    && request.resource.data.createdAt == request.time && owner(request.resource.data.table);
+   function validInvite() {
+    let v = request.resource.data;
+    let t = table(v.table);
+    return registered() && v.keys().hasOnly(['from','to','table','createdAt'])
+     && v.from == me() && v.to is string && v.to != me() && v.table is string
+     && v.createdAt == request.time && t.owner == me() && t.status == 'waiting'
+     && t.players.size() < 4 && !(v.to in t.players)
+     && exists(/databases/$(database)/documents/klaberProfiles/$(v.to));
+   }
+   // Retain create compatibility with 2.24; new clients use a stable sender-recipient ID.
+   allow create: if validInvite();
+   allow update: if validInvite() && resource.data.from == me()
+    && resource.data.to == request.resource.data.to && id == me() + '_' + request.resource.data.to;
+   allow delete: if registered() && (resource.data.to == me() || resource.data.from == me());
   }
   function validSeats(order, players) {
    return order is list && order.size() == 4 && players is list

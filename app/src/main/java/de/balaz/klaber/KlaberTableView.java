@@ -36,7 +36,7 @@ public class KlaberTableView extends View {
   p.setColor(0xffc7a263);c.drawLine(r.left,r.top,r.right,r.bottom,p);c.drawLine(r.right,r.top,r.left,r.bottom,p);
  }
  private void drawCards(Canvas c,List<KlaberRules.Card> list,int first,float w,float h,float t,boolean collect){
-  float cw=Math.min(w*.13f,h*.17f),ch=cw*1.48f;
+  float cw=Math.min(w*.13f,h*.17f),ch=cw*292f/192f;
   float[] cx={w*.5f,w*.35f,w*.5f,w*.65f},cy={h*.68f,h*.50f,h*.32f,h*.50f};
   float[] sx={w*.5f,w*.13f,w*.5f,w*.87f},sy={h*.89f,h*.50f,h*.12f,h*.50f};
   float ease=1-(float)Math.pow(1-t,3);

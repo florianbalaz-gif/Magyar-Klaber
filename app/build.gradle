@@ -31,9 +31,10 @@ android {
         applicationId 'de.balaz.klaber'
         minSdk 26
         targetSdk 35
-        versionCode 35
-        versionName '2.24'
+        versionCode 36
+        versionName '2.25'
     }
+    sourceSets { main { assets.srcDir(rootProject.file('hosting/assets/deck')) } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

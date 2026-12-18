@@ -17,6 +17,12 @@ jobs:
           src=app/src/main/java/de/balaz/klaber
           javac -d /tmp/klaber-test "$src"/Klaber{Rules,Deal,Bidding,Trick,Melds,Kontra,AI}.java "$src"/OnlineGame.java tests/OnlineGameTest.java
           java -cp /tmp/klaber-test de.balaz.klaber.OnlineGameTest
+      - name: Test invitation lifecycle on Android and web
+        run: |
+          mkdir -p /tmp/klaber-invite
+          javac -d /tmp/klaber-invite app/src/main/java/de/balaz/klaber/InvitePolicy.java tests/InvitePolicyTest.java
+          java -cp /tmp/klaber-invite de.balaz.klaber.InvitePolicyTest
+          node tests/invite-policy.mjs
       - name: Verify Android and web game compatibility
         run: |
           mkdir -p /tmp/klaber-cross

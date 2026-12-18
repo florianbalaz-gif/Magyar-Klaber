@@ -1,4 +1,5 @@
 import {replay,suits,ranks,leadingSeat} from './engine.mjs';
+import {INVITE_MS,OFFLINE_MS,HEARTBEAT_MS,inviteState,countdown} from './invite-policy.mjs';
 const root=document.querySelector('#app');
 let guestName='',user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
 const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,lastScores=null,shownTrick=null,trickTimer=null;
@@ -54,8 +55,69 @@ function home(){
  root.append(panel);
 }
 // Presence uses the same server-timestamp field as the Android app.
-const presenceAge=120000;
-let presenceInterval=null,inviteStop=null,receivedInvites=[],onlineButton=null,inboxButton=null;
+const presenceAge=OFFLINE_MS;
+let presenceInterval=null,inviteStop=null,inviteClock=null,receivedInvites=[],onlineButton=null,inboxButton=null;
+let inviteTracks=new Map(),inviteBody=null,announcedInvites=new Set();
+function stopInvites(){
+ if(inviteStop)inviteStop();inviteStop=null;clearInterval(inviteClock);inviteClock=null;
+ for(const t of inviteTracks.values())t.stops.forEach(stop=>stop());
+ inviteTracks.clear();receivedInvites=[];announcedInvites.clear();
+ if(inviteBody?.isConnected)inviteBody.closest('dialog')?.close();inviteBody=null;
+}
+const invitationRef=id=>ref('klaberInvites',id);
+function sameInvitation(s,t){return s.exists()&&s.data().createdAt?.toMillis()===t.createdAt&&s.data().table===t.table&&s.data().from===t.from&&s.data().to===t.to;}
+async function removeInvite(t){
+ if(t.removing||Date.now()<(t.retryAt||0))return;t.removing=true;
+ try{await F.runTransaction(db,async tx=>{let r=invitationRef(t.id),s=await tx.get(r);if(sameInvitation(s,t))tx.delete(r);});}
+ catch(e){t.removing=false;t.retryAt=Date.now()+15000;throw e;}
+}
+function invitationTone(){
+ if(muted)return;
+ try{let ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain();osc.connect(gain);gain.connect(ac.destination);
+ let now=ac.currentTime;osc.frequency.setValueAtTime(660,now);osc.frequency.setValueAtTime(880,now+.12);
+ gain.gain.setValueAtTime(.13,now);gain.gain.exponentialRampToValueAtTime(.001,now+.3);osc.start(now);osc.stop(now+.31);osc.onended=()=>ac.close();}catch{}
+}
+function refreshInvites(){
+ const now=Date.now(),active=[];
+ for(const t of inviteTracks.values()){
+  const status=inviteState(t,t.profile,t.room,now);
+  if(status==='active'&&!t.removing){
+   active.push(t);let key=t.id+':'+t.createdAt;
+   if(!announcedInvites.has(key)){announcedInvites.add(key);invitationTone();showPresenceMessage((t.profile.name||'Ein Spieler')+' lädt dich ein.');}
+  }else if(['closed','expired','offline'].includes(status))removeInvite(t).catch(()=>{});
+ }
+ receivedInvites=active.sort((a,b)=>b.createdAt-a.createdAt);
+ if(inboxButton)inboxButton.textContent='Einladungen'+(active.length?' · '+active.length:'');
+ if(inviteBody?.isConnected)drawInvites();
+}
+function syncInvites(snap){
+ if(snap.metadata.fromCache)return;
+ let newest=new Map();
+ for(const d of snap.docs){
+  const v=d.data(),createdAt=v.createdAt?.toMillis();
+  if(!Number.isFinite(createdAt)||d.metadata.hasPendingWrites)continue;
+  const t={...v,id:d.id,createdAt};
+  const old=newest.get(t.from);
+  if(!old||t.createdAt>old.createdAt){if(old)removeInvite(old).catch(()=>{});newest.set(t.from,t);}
+  else removeInvite(t).catch(()=>{});
+ }
+ const wanted=new Map([...newest.values()].map(t=>[t.id,t]));
+ for(const [id,t] of inviteTracks)if(!wanted.has(id)||wanted.get(id).createdAt!==t.createdAt){
+  t.stops.forEach(stop=>stop());inviteTracks.delete(id);
+ }
+ for(const [id,t] of wanted)if(!inviteTracks.has(id)){
+  t.stops=[];inviteTracks.set(id,t);
+  if(Date.now()-t.createdAt>=INVITE_MS)continue;
+  t.stops.push(F.onSnapshot(ref('klaberProfiles',t.from),{includeMetadataChanges:true},s=>{
+   if(s.metadata.fromCache)return;t.profile=s.exists()?{name:s.data().name,lastSeen:s.data().lastSeen?.toMillis()}:{lastSeen:0};refreshInvites();
+  },()=>{}));
+  t.stops.push(F.onSnapshot(table(t.table),{includeMetadataChanges:true},s=>{
+   if(s.metadata.fromCache)return;t.room=s.exists()?{...s.data(),exists:true}:{exists:false};refreshInvites();
+  },()=>{}));
+ }
+ refreshInvites();
+}
+
 function showPresenceMessage(message){
  let toast=el('div',message,'presence-toast');document.body.append(toast);
  setTimeout(()=>toast.remove(),2600);
@@ -87,14 +149,14 @@ async function endGuest(){
 }
 function setupPresence(){
  clearInterval(presenceInterval);presenceInterval=null;
- if(inviteStop)inviteStop();inviteStop=null;receivedInvites=[];
+ stopInvites();
  if(!onlineButton){
   onlineButton=button('Online · …',showOnline);onlineButton.classList.add('online-count');
   inboxButton=button('Einladungen',showInvites);inboxButton.classList.add('online-inbox');
   document.querySelector('#sound').before(onlineButton,inboxButton);
  }
- onlineButton.disabled=!user||!profile;inboxButton.hidden=!user;
- if(user?.isAnonymous){onlineButton.textContent='GAST';inboxButton.hidden=true;return;}
+ onlineButton.disabled=!user||!profile;inboxButton.hidden=!user||!profile;
+ if(user?.isAnonymous){onlineButton.textContent='GAST';onlineButton.disabled=true;inboxButton.hidden=true;return;}
  if(!user||!profile){onlineButton.textContent='Online · –';return;}
  const tick=async()=>{
   if(document.visibilityState!=='visible'||!user)return;
@@ -104,13 +166,9 @@ function setupPresence(){
    if(onlineButton)onlineButton.textContent='● '+n.data().count+' online';
   }catch{if(onlineButton)onlineButton.textContent='Online · –';}
  };
- tick();presenceInterval=setInterval(tick,45000);
- inviteStop=F.onSnapshot(F.query(F.collection(db,'klaberInvites'),F.where('to','==',user.uid)),snap=>{
-  receivedInvites=snap.docs.map(d=>({...d.data(),id:d.id}))
-   .filter(d=>d.createdAt?.toMillis()>Date.now()-86400000)
-   .sort((a,b)=>b.createdAt.toMillis()-a.createdAt.toMillis());
-  inboxButton.textContent='Einladungen'+(receivedInvites.length?' · '+receivedInvites.length:'');
- },()=>{});
+ tick();presenceInterval=setInterval(tick,HEARTBEAT_MS);
+ inviteStop=F.onSnapshot(F.query(F.collection(db,'klaberInvites'),F.where('to','==',user.uid)),{includeMetadataChanges:true},syncInvites,()=>{});
+ inviteClock=setInterval(refreshInvites,1000);
 }
 function openPresenceDialog(title){
  let old=document.querySelector('.presence-dialog');if(old)old.close();
@@ -123,7 +181,7 @@ async function showOnline(){
  if(!user||!profile)return;
  let body=openPresenceDialog('Spieler online');body.append(el('p','Spieler werden geladen …'));
  let snap=await F.getDocs(onlineQuery());body.replaceChildren();
- let people=snap.docs.filter(d=>d.id!==user.uid);
+ let people=snap.docs.filter(d=>d.id!==user.uid&&!room?.players?.includes(d.id));
  if(!people.length)body.append(el('p','Zurzeit sind keine weiteren Spieler online.'));
  for(let d of people){
   let row=el('div',null,'presence-row');row.append(el('strong','● '+d.data().name));
@@ -136,17 +194,25 @@ async function showOnline(){
  }
 }
 function showInvites(){
- let body=openPresenceDialog('Deine Einladungen');
- if(!receivedInvites.length){body.append(el('p','Keine aktuellen Einladungen.'));return;}
- for(let d of receivedInvites){
-  let row=el('div',null,'presence-row'),name=el('strong','Einladung zum privaten Tisch');row.append(name);
-  F.getDoc(ref('klaberProfiles',d.from)).then(s=>{if(s.exists())name.textContent=s.data().name+' lädt dich ein';}).catch(()=>{});
-  row.append(button('Beitreten',async()=>{await join(d.table);document.querySelector('.presence-dialog')?.close();}));
-  body.append(row);
+ inviteBody=openPresenceDialog('Deine Einladungen');drawInvites();
+}
+function drawInvites(){
+ const body=inviteBody;if(!body?.isConnected)return;
+ if(!receivedInvites.length){body.replaceChildren(el('p','Keine aktuellen Einladungen.'));return;}
+ // Preserve controls/focus while the countdown ticks.
+ const key=receivedInvites.map(t=>t.id+':'+t.createdAt).join('|');
+ if(body.dataset.invites!==key||!body.querySelector('.invite-time')){
+  body.dataset.invites=key;body.replaceChildren();
+  for(const t of receivedInvites){
+   let row=el('div',null,'presence-row');row.append(el('strong',(t.profile.name||'Spieler')+' lädt dich ein'),el('span','● Online','invite-status'));
+   let clock=el('span','','invite-time');clock.dataset.id=t.id;row.append(clock);
+   row.append(actions(button('Beitreten',async()=>{await join(t.table,t);body.closest('dialog')?.close();}),button('Ablehnen',async()=>{await removeInvite(t);refreshInvites();})));body.append(row);
+  }
  }
+ for(const t of receivedInvites){const clock=[...body.querySelectorAll('.invite-time')].find(e=>e.dataset.id===t.id);if(clock)clock.textContent='Noch '+countdown(t.createdAt+INVITE_MS-Date.now());}
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState==='visible'&&user&&profile)F.updateDoc(ref('klaberProfiles',user.uid),{lastSeen:F.serverTimestamp()}).catch(()=>{});
+ if(document.visibilityState==='visible'&&user&&!user.isAnonymous&&profile)F.updateDoc(ref('klaberProfiles',user.uid),{lastSeen:F.serverTimestamp()}).catch(()=>{});
 });
 let loginPending=false;
 async function login(usePopup=false){
@@ -181,7 +247,7 @@ async function create(pub,invite=null){
 }
 async function sendInvite(id,to){
  try{
- await F.addDoc(F.collection(db,'klaberInvites'),{from:user.uid,to,table:id,createdAt:F.serverTimestamp()});
+ await F.setDoc(invitationRef(user.uid+'_'+to),{from:user.uid,to,table:id,createdAt:F.serverTimestamp()});
  }catch(e){throw Error('Einladung senden · '+(e.code||e.message));}
  showPresenceMessage('Einladung gesendet.');
 }
@@ -192,12 +258,20 @@ async function randomTable(){
  if(options.length)await join(options[Math.floor(Math.random()*options.length)]);else await create(true);
 }
 function order(t){let a=[...(t.seatOrder||t.players)];while(a.length<4)a.push('');return a;}
-async function join(id){
+async function join(id,invitation=null){
  if(!/^[A-Za-z0-9]{20}$/.test(id))throw Error('Ungültiger Einladungscode.');
  if(!profile)throw Error('Bitte zuerst dein Profil speichern.');
+ if(roomId&&roomId!==id)throw Error('Bitte verlasse zuerst deinen aktuellen Tisch.');
  try{await F.runTransaction(db,async tx=>{
   let r=table(id),s=await tx.get(r);if(!s.exists())throw Error('Tisch nicht gefunden.');
-  let t=s.data();if(t.players.includes(user.uid))return;
+  let t=s.data();
+  if(invitation){
+   const inv=await tx.get(invitationRef(invitation.id)),sender=await tx.get(ref('klaberProfiles',invitation.from));
+   const p=sender.exists()?{lastSeen:sender.data().lastSeen?.toMillis()}:null;
+   if(!sameInvitation(inv,invitation)||inviteState(invitation,p,{...t,exists:true})!=='active')throw Error('Einladung nicht mehr gültig.');
+   tx.delete(invitationRef(invitation.id));
+  }
+  if(t.players.includes(user.uid))return;
   if(t.status!=='waiting'||t.players.length>=4)throw Error('Tisch voll oder gestartet.');
   let players=[...t.players,user.uid];
   if(t.seatOrder){let a=order(t),i=a.indexOf('');if(i<0)throw Error('Kein freier Platz');a[i]=user.uid;tx.update(r,{players,seatOrder:a});}
@@ -247,7 +321,7 @@ function watch(id){
  stops.push(()=>{for(let s of commandStops.values())s();if(viewStop)viewStop();});
  stops.push(F.onSnapshot(table(id),s=>{
   if(roomId!==id)return;
-  if(!s.exists()||!s.data().players.includes(user.uid)){home();return;}
+  if(!s.exists()||!s.data().players.includes(user.uid)){if(!s.metadata.fromCache){localStorage.removeItem('table:'+user.uid);home();}return;}
   room=s.data();if(room.status==='playing'){
    if(!viewStop)viewStop=F.onSnapshot(ref('klaberTables',id,'views',user.uid),v=>{
     if(roomId===id&&v.exists()){view=v.data();busy=false;render();}
@@ -262,7 +336,7 @@ function watch(id){
  },showError));
 }
 async function startGame(reset=false){
- let id=roomId,seed=Number(crypto.getRandomValues(new Uint32Array(2))[0])*1048576+(crypto.getRandomValues(new Uint32Array(1))[0]&1048575);
+ let id=roomId,seed=Number(crypto.getRandomValues(new Uint32Array(2))[0])*65536+(crypto.getRandomValues(new Uint32Array(1))[0]&65535);
  await F.runTransaction(db,async tx=>{
   let rs=await tx.get(table(id)),ss=await tx.get(state(id)),t=rs.data();
   if(t.owner!==user.uid||(!reset&&t.status!=='waiting'))throw Error('Spielstart nicht möglich.');
@@ -271,6 +345,7 @@ async function startGame(reset=false){
   tx.set(state(id),{seed,seats,events:[]});if(!reset)tx.update(table(id),{status:'playing'});
   publish(tx,id,g,seats);
  });
+ if(!reset)clearSentInvites(id);
 }
 function publish(tx,id,g,seats){seats.forEach((p,i)=>{if(!p.startsWith('bot:'))tx.set(ref('klaberTables',id,'views',p),{...g.view(i),seats});});}
 async function hostAction(id,p,kind,value,command=null){
@@ -294,13 +369,20 @@ async function send(k,v){
   else await F.setDoc(ref('klaberTables',roomId,'commands',user.uid),{kind:k,value:v});
  }finally{busy=false;}
 }
+async function clearSentInvites(id){
+ if(!user||user.isAnonymous)return;
+ try{
+  const snap=await F.getDocsFromServer(F.query(F.collection(db,'klaberInvites'),F.where('from','==',user.uid)));
+  for(const d of snap.docs){const data=d.data();if(data.table===id)removeInvite({...data,id:d.id,createdAt:data.createdAt?.toMillis()}).catch(()=>{});}
+ }catch{}
+}
 async function leave(){
  let id=roomId;if(!id){home();return;}
  if(room.owner===user.uid){
   if(!confirm('Tisch für alle schließen?'))return;
   let batch=F.writeBatch(db);for(let p of room.players){batch.delete(ref('klaberTables',id,'views',p));batch.delete(ref('klaberTables',id,'commands',p));}
   for(let p of room.players){batch.delete(ref('klaberTables',id,'guests',p));batch.delete(ref('klaberTables',id,'reactions',p));}
-  batch.delete(state(id));batch.delete(table(id));await batch.commit();
+  batch.delete(state(id));batch.delete(table(id));await batch.commit();clearSentInvites(id);
  }else{
   await F.runTransaction(db,async tx=>{let r=table(id),s=await tx.get(r),t=s.data();
    if(t.status!=='waiting')throw Error('Spiel läuft bereits.');
@@ -318,7 +400,7 @@ function startOffline(){
 let names=new Map(),photos=new Map();
 let guestStops=new Map();
 async function loadNames(players){
- for(let p of players){if(p.startsWith('bot:')||p===user?.uid||names.has(p))continue;
+ for(let p of players){if(!p||p.startsWith('bot:')||p===user?.uid||names.has(p))continue;
   names.set(p,'Spieler');try{let s=await F.getDoc(ref('klaberProfiles',p));if(s.exists()){names.set(p,s.data().name);photos.set(p,s.data().photo);if(roomId)render();continue;}
    if(roomId&&!guestStops.has(p)){
     let stop=F.onSnapshot(ref('klaberTables',roomId,'guests',p),g=>{
@@ -345,20 +427,13 @@ function suitIcon(s){
  svg.innerHTML=shapes[s];svg.style.fill='currentColor';return svg;
 }
 function card(c,click,disabled=false){
- let s=c>>3,r=c%8,b=el(click?'button':'div',null,'card');b.style.setProperty('--card-ink',inks[s]);
- if(r>=4&&r<=6){let im=el('img',null,'face');im.src='assets/court_'+s+'.webp';b.append(im);}
- else {
-  let p=el('span',null,'pips'),count=r===7?1:r+7;
-  if(count===1){p.classList.add('single');p.append(suitIcon(s));}
-  else {for(let i=0;i<count;i++)p.append(suitIcon(s));if(count%2)p.classList.add('odd');}
-  b.append(p);
- }
- for(let cls of ['corner','corner opposite']){
-  let corner=el('span',null,cls+(r>=4&&r<=6?' court-index':''));
-  corner.setAttribute('aria-hidden','true');
-  corner.append(el('span',ranks[r],'rank-mark'),suitIcon(s));b.append(corner);
- }
- if(click){b.disabled=disabled;b.onclick=()=>Promise.resolve(click()).catch(showError);b.setAttribute('aria-label',ranks[r]+' '+suits[s]);}return b;
+ let s=c>>3,r=c%8,b=el(click?'button':'div',null,'card shared-card');
+ b.style.backgroundImage='url("assets/deck/suit-'+s+'.webp")';
+ b.style.backgroundPosition=(r*100/7)+'% 0';
+ b.setAttribute('aria-label',ranks[r]+' '+suits[s]);
+ if(click){b.disabled=disabled;b.onclick=()=>Promise.resolve(click()).catch(showError);}
+ else b.setAttribute('role','img');
+ return b;
 }
 function tableVisual(seats,v,my){
  let t=el('div',null,'table'),coords=[[50,70],[34,50],[50,30],[66,50]];
@@ -580,4 +655,4 @@ async function init(){
 }
 document.querySelector('#sound').onclick=()=>{muted=!muted;document.querySelector('#sound').textContent=muted?'♫':'♪';if(muted){music.pause();try{speechSynthesis.cancel();}catch{}}else music.play().catch(showError);};
 home();init();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261217-14').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261218-15').catch(()=>{});

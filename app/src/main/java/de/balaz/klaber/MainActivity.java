@@ -16,19 +16,19 @@ public class MainActivity extends Activity {
  final android.os.Handler onlineHandler=new android.os.Handler(android.os.Looper.getMainLooper());
  TextView mainOnlineCount;
  final Runnable mainPresence=new Runnable(){public void run(){
-  if(account==null||account.user()==null)return;
+  if(account==null||account.user()==null||account.user().isAnonymous())return;
   String id=account.user().getUid();
   com.google.firebase.firestore.FirebaseFirestore db=com.google.firebase.firestore.FirebaseFirestore.getInstance();
   db.collection("klaberProfiles").document(id).update("lastSeen",com.google.firebase.firestore.FieldValue.serverTimestamp())
    .addOnSuccessListener(v->{
     if(mainOnlineCount==null)return;
     db.collection("klaberProfiles").whereGreaterThanOrEqualTo("lastSeen",
-     new com.google.firebase.Timestamp(new Date(System.currentTimeMillis()-120000)))
+     new com.google.firebase.Timestamp(new Date(System.currentTimeMillis()-InvitePolicy.OFFLINE_MS)))
      .count().get(com.google.firebase.firestore.AggregateSource.SERVER)
      .addOnSuccessListener(s->{if(mainOnlineCount!=null)mainOnlineCount.setText("● "+s.getCount()+" online · Spieler einladen");})
      .addOnFailureListener(e->{if(mainOnlineCount!=null)mainOnlineCount.setText("Online · –");});
    }).addOnFailureListener(e->{if(mainOnlineCount!=null)mainOnlineCount.setText("Online · –");});
-  onlineHandler.postDelayed(this,45000);
+  onlineHandler.postDelayed(this,InvitePolicy.HEARTBEAT_MS);
  }};
  @Override protected void onResume(){super.onResume();musicResumed=true;syncMusic();onlineHandler.removeCallbacks(mainPresence);onlineHandler.post(mainPresence);}
  @Override protected void onPause(){onlineHandler.removeCallbacks(mainPresence);musicResumed=false;music.stop();super.onPause();}

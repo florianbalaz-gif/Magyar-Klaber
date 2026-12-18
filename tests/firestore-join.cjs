@@ -1,5 +1,5 @@
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
-const {doc,setDoc,updateDoc,getDoc,serverTimestamp}=require('firebase/firestore');
+const {doc,setDoc,updateDoc,getDoc,deleteDoc,serverTimestamp}=require('firebase/firestore');
 const {readFileSync}=require('node:fs');
 (async()=>{
  const env=await initializeTestEnvironment({projectId:'demo-klaber',firestore:{rules:readFileSync('firestore.rules','utf8')}});
@@ -32,6 +32,24 @@ const {readFileSync}=require('node:fs');
  await assertFails(setDoc(doc(guest,'klaberTables','new','reactions','alice'),{value:0,at:serverTimestamp()}));
  await assertFails(setDoc(doc(a,'klaberTables','new','reactions','alice'),{value:9,at:serverTimestamp()}));
  await assertSucceeds(getDoc(doc(a,'klaberTables','new','reactions','guest')));
+ // Stable invitation: re-invite replaces the same document; only the
+ // sender or recipient may read/delete, only the sender may overwrite.
+ await assertSucceeds(setDoc(doc(b,'klaberProfiles','bob'),{name:'Bob',nameLower:'bob',photo:'',lastSeen:serverTimestamp()}));
+ await assertSucceeds(setDoc(ref(a,'inviteTable'),data()));
+ const inv=db=>doc(db,'klaberInvites','alice_bob');
+ const payload=()=>({from:'alice',to:'bob',table:'inviteTable',createdAt:serverTimestamp()});
+ await assertSucceeds(setDoc(inv(a),payload()));
+ await assertSucceeds(setDoc(inv(a),payload()));
+ await assertSucceeds(getDoc(inv(b)));
+ await assertFails(getDoc(inv(c)));
+ await assertFails(deleteDoc(inv(c)));
+ await assertFails(setDoc(inv(b),payload()));
+ await assertFails(setDoc(doc(a,'klaberInvites','self'),{...payload(),to:'alice'}));
+ await assertSucceeds(deleteDoc(inv(b)));
+ await assertSucceeds(setDoc(inv(a),payload()));
+ await assertSucceeds(deleteDoc(inv(a)));
+ await assertSucceeds(updateDoc(ref(a,'inviteTable'),{status:'playing'}));
+ await assertFails(setDoc(inv(a),payload()));
  console.log('Firestore table join tests passed');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

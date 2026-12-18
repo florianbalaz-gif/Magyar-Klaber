@@ -11,7 +11,8 @@ public class CrossplayFixture {
  }
  public static void main(String[] args){
   boolean[] bots={false,true,true,true};
-  for(int seed=0;seed<100;seed++){
+  for(int i=0;i<104;i++){
+   long seed=i<100?i:i==100?(1L<<48)-1:i==101?(1L<<47):i==102?0x123456789abL:0xffeeddccbbaaL;
    OnlineGame g=new OnlineGame(seed,bots);g.automatic();
    List<Object> steps=new ArrayList<>();
    for(int guard=0;guard<100;guard++){
