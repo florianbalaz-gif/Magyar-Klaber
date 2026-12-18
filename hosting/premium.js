@@ -3,6 +3,7 @@
 'use strict';
 const suits=['Eichel','Blatt','Schellen','Herz'],ranks=['7','8','9','10','Unter','Ober','König','Ass'],symbols=['♣','❧','●','♥'];
 const normal=[0,1,2,6,3,4,5,7],trumpRanks=[0,1,6,4,2,7,3,5],emoji=['😂','👍','😮','😎','👏','❤️','🍻','🖕','💩'];
+function suitBadge(i,cls){let a=el('span',cls+' icon');a.style.backgroundPosition=(i*100/3)+'% 0';a.title=suits[i];a.setAttribute('aria-label',suits[i]);return a;}
 const nameMeld=n=>({3:'Terz',4:'Quart',5:'Quint',6:'Sixt'}[n]||n+'er Folge');
 const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(txt!=null)a.textContent=txt;return a;};
 const btn=(txt,fn,cls='')=>{let b=el('button',cls,txt);b.type='button';b.onclick=fn;return b;};
@@ -89,11 +90,11 @@ function advance(st){
   const wrap=el('div','kp-melds');for(const m of item.data.sequences){
    const line=el('div','kp-meld-line');line.append(el('strong','',nameMeld(m.length)+' · '+suits[m.suit]+' bis '+ranks[m.high]+(m.suit===v.trump?' · Trumpf':'')));
    let cards=el('div','kp-reveal-cards');m.cards.forEach(c=>cards.append(card(c)));line.append(cards,el('small','',m.points+' mögliche Punkte'));wrap.append(line);}
-  showPanel(st,names[item.data.seat]+' meldet',wrap);sound('call',item.data.sequences.map(m=>nameMeld(m.length)).join(' und '));
+  showPanel(st,names[item.data.seat]+(names[item.data.seat]==='Du'?' meldest':' meldet'),wrap);sound('call',item.data.sequences.map(m=>nameMeld(m.length)).join(' und '));
  }else if(item.kind==='result'){
   showPanel(st,'Meldungen entschieden',comparison(st,item.data));time=4200;sound('meld');
  }else{
-  closePanel(st);time=2180;sound('snap');
+  closePanel(st);time=2520;sound('snap');
  }
  st.timer=setTimeout(()=>{if(instance!==st)return;st.active=null;closePanel(st);draw(st);advance(st);},time);
 }
@@ -127,12 +128,12 @@ function photo(raw){if(typeof raw!=='string'||!raw)return null;let src;if(/^avat
 function draw(st){
  const {view:v,names,my,reactions=[],photos=[]}=st.options,ui=st.ui;const blocked=!!st.active||st.queue.length>0||st.busy;
  ui.replaceChildren();
- let scoreboard=el('div','kp-score');scoreboard.append(el('div','kp-score-team','WIR  '+v.scores[my%2]));
- let center=el('div','kp-trump');center.append(el('span','kp-suit',v.trump>=0?symbols[v.trump]:'♜'),el('small','',v.trump>=0?suits[v.trump]+' · Trumpf':'Reizen'));
- scoreboard.append(center,el('div','kp-score-team','GEGNER  '+v.scores[1-my%2]));ui.append(scoreboard);
+ let scoreboard=el('div','kp-score');const scoreChanged=st.shownScores!==v.scores.join(',');st.shownScores=v.scores.join(',');scoreboard.append(el('div','kp-score-team'+(scoreChanged?' changed':''),'WIR  '+v.scores[my%2]));
+ let center=el('div','kp-trump');center.append(v.trump>=0?suitBadge(v.trump,'kp-suit'):v.bid>0?suitBadge(v.bid-1,'kp-suit'):el('span','kp-suit','♜'),el('small','',v.trump>=0?suits[v.trump]+' · Trumpf':v.bid>0?names[v.bidder]+' · '+suits[v.bid-1]:'Reizen'));
+ scoreboard.append(center,el('div','kp-score-team'+(scoreChanged?' changed':''),'GEGNER  '+v.scores[1-my%2]));ui.append(scoreboard);
  for(let rel=1;rel<=3;rel++){
   let p=(my+rel)%4,s=el('div','kp-seat seat-'+rel+(v.turn===p&&!blocked?' active':''));
-  let name=el('span','kp-name',names[p]);let img=photo(photos[p]);if(img)name.prepend(img);if(v.bidder===p&&v.trump>=0)name.append(el('b','kp-trump-mark',symbols[v.trump]));
+  let name=el('span','kp-name',names[p]);let img=photo(photos[p]);if(img)name.prepend(img);if(v.bidder===p&&v.trump>=0)name.append(suitBadge(v.trump,'kp-trump-mark'));
   s.append(name);let r=reactions[p];if(r!=null){let re=el('span','kp-reaction',r);s.append(re);setTimeout(()=>re.remove(),3500);}
   if(st.call?.seat===p&&st.call.until>Date.now()){let call=el('span','kp-call',st.call.text);s.append(call);setTimeout(()=>call.remove(),st.call.until-Date.now());}ui.append(s);
  }
@@ -140,7 +141,7 @@ function draw(st){
  if(!v.bidding){let pile=el('div','kp-pile'+(trick?' collecting':''));
   table?.forEach((id,i)=>{const p=(leader+i)%4,rel=(p-my+4)%4,box=el('div','kp-play pos-'+rel+(p===winner?' leading':''));
   let k=(v.tricks*4+table.length)*32+id;if(k!==st.lastPlay&&i===table.length-1&&!trick){box.classList.add('arrive');st.lastPlay=k;}
-  box.append(card(id));pile.append(box);});ui.append(pile);
+  if(trick){let w=(winner-my+4)%4,coords=[['50%','122%'],['-18%','50%'],['50%','-25%'],['118%','50%']],from=[['0','100px'],['-100px','0'],['0','-100px'],['100px','0']];box.style.setProperty('--order',i);box.style.setProperty('--from-x',from[rel][0]);box.style.setProperty('--from-y',from[rel][1]);box.style.setProperty('--to-x',coords[w][0]);box.style.setProperty('--to-y',coords[w][1]);}box.append(card(id));pile.append(box);});ui.append(pile);
  }
  let status=el('div','kp-status');let info=v.ended?'Runde beendet':v.bidding?'Reizen · '+(v.bid?suits[v.bid-1]:'kein Gebot'):'Stich '+Math.min(8,v.tricks+1)+'/8 · ×'+(1<<v.level);
  if(trick)info='Stich für '+names[trick.winner]+' · '+trick.points+' Punkte';
@@ -157,7 +158,7 @@ function draw(st){
  v.hand.forEach((id,i)=>{let legal=!blocked&&!v.bidding&&!v.ended&&v.legal.includes(id),c=card(id,legal?()=>action(st,'P',id):null,legal?'playable':'');
   if(!legal&&!v.bidding&&!v.ended&&v.turn===my&&!blocked)c.classList.add('unavailable');
   let offset=i-(n-1)/2;c.style.setProperty('--x',offset);c.style.setProperty('--abs',Math.abs(offset));c.style.setProperty('--n',n);c.style.zIndex=i+1;hand.append(c);});ui.append(hand);
- let own=el('div','kp-self',names[my]+(v.bidder===my&&v.trump>=0?' · '+symbols[v.trump]:''));
+ let own=el('div','kp-self',names[my]);if(v.bidder===my&&v.trump>=0)own.append(suitBadge(v.trump,'kp-trump-mark'));
  let ownPhoto=photo(photos[my]);if(ownPhoto)own.prepend(ownPhoto);if(reactions[my]!=null)own.append(el('span','kp-reaction',reactions[my]));ui.append(own);
  let nav=el('nav','kp-nav');nav.append(btn('☺',()=>reaction(st)),btn('▤',()=>history(st)),btn('⚙',()=>settings(st)));nav.children[0].ariaLabel='Reagieren';nav.children[1].ariaLabel='Stichübersicht';nav.children[2].ariaLabel='Einstellungen';ui.append(nav);
 }
