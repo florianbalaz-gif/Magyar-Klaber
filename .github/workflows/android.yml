@@ -23,6 +23,8 @@ jobs:
           javac -d /tmp/klaber-invite app/src/main/java/de/balaz/klaber/InvitePolicy.java tests/InvitePolicyTest.java
           java -cp /tmp/klaber-invite de.balaz.klaber.InvitePolicyTest
           node tests/invite-policy.mjs
+          node tests/call-history.mjs
+          node tests/premium-calls.cjs
       - name: Verify Android and web game compatibility
         run: |
           mkdir -p /tmp/klaber-cross

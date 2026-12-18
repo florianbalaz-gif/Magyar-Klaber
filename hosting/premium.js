@@ -9,6 +9,12 @@ const el=(tag,cls,txt)=>{const a=document.createElement(tag);if(cls)a.className=
 const btn=(txt,fn,cls='')=>{let b=el('button',cls,txt);b.type='button';b.onclick=fn;return b;};
 let stage=0,musicVol=.35,sfxVol=.8,enabled=false,paused=false,deck=null,nextDeck=null,fading=null,mixTimer=null,request=0;
 const tracks=['cafe','play','final'];
+const CALL_MS=3000;
+const liveEffects=new Set();
+function playEffect(src,volume){let a=new Audio(src);a.volume=volume;liveEffects.add(a);a.onended=()=>liveEffects.delete(a);a.play().catch(()=>liveEffects.delete(a));}
+function stopEffects(){for(let a of liveEffects)a.pause();liveEffects.clear();}
+const originalCharacters=[null,1,2,0];
+const characterIndex=n=>Number.isInteger(n)&&n>=0&&n<4?n:null;
 setInterval(()=>{if(!paused&&enabled&&musicVol&&deck&&!nextDeck&&!fading){let a=deck.audio;if(Number.isFinite(a.duration)&&a.duration-a.currentTime<.74&&a.currentTime>1)setMusic(deck.track,true);}},80);
 function makeDeck(i){const a=new Audio('assets/music/'+tracks[i]+'.ogg');a.preload='auto';a.loop=true;a.volume=0;return a;}
 function stopDeck(a){if(a){a.pause();a.removeAttribute('src');a.load();}}
@@ -27,18 +33,19 @@ function setMusic(i,force=false){
  }).catch(()=>{if(nextDeck===item)nextDeck=null;});
 }
 function setVolume(m,s){musicVol=Math.max(0,Math.min(1,m));sfxVol=Math.max(0,Math.min(1,s));enabled=musicVol>0||sfxVol>0;
+ if(!sfxVol){stopEffects();try{window.speechSynthesis?.cancel();}catch{}if(window.KlaberNative)window.KlaberNative.stopSpeech?.();}
  if(!musicVol){pauseMusic();paused=false;}else if(deck){deck.audio.volume=musicVol;deck.audio.play().catch(()=>{});}else setMusic(stage);
 }
 function pauseMusic(){++request;clearInterval(mixTimer);mixTimer=null;stopDeck(deck?.audio);stopDeck(nextDeck?.audio);stopDeck(fading?.audio);deck=nextDeck=fading=null;paused=true;}
 function resumeMusic(){paused=false;setMusic(stage);}
 function sound(type,words){
  if(!enabled||!sfxVol||paused)return;
- if(type==='snap'){let a=new Audio('assets/trick_snap.wav');a.volume=sfxVol*.75;a.play().catch(()=>{});}
+ if(type==='snap'){playEffect('assets/trick_snap.wav',sfxVol*.75);}
  else if(type==='call'&&words){
   if(window.KlaberNative){window.KlaberNative.speak(words);return;}
   try{const u=new SpeechSynthesisUtterance(words);u.lang='de-DE';u.volume=sfxVol;window.speechSynthesis.speak(u);}catch{}
  }else if(type==='win'||type==='meld'||type==='kontra'){
-  try{let a=new Audio('assets/music/'+(type==='kontra'?'kontra':type==='win'?'win':'meld')+'.ogg');a.volume=sfxVol*.65;a.play().catch(()=>{});}catch{}
+  try{playEffect('assets/music/'+(type==='kontra'?'kontra':type==='win'?'win':'meld')+'.ogg',sfxVol*.65);}catch{}
  }
 }
 function card(id,click,cls=''){
@@ -61,14 +68,25 @@ function render(root,options,callbacks){
   instance={root,key:options.key,shell,ui,overlay,queue:[],timer:null,active:null,melds:0,result:false,tricks:0,callSeq:0,lastPlay:-1,lastHand:'',busy:false};
  }
  let st=instance;st.options=options;st.cb=callbacks;
- let newCall=v.callSeq!==st.callSeq;st.callSeq=v.callSeq;
+ let newCall=v.callSeq!==st.callSeq;
+ // A host may process several bot calls in one snapshot. Replay every public call,
+ // not only the last one. Old hosts still expose bidHistory and the final call.
+ if(newCall){
+  let calls=Array.isArray(v.callHistory)?v.callHistory.filter(c=>c.seq>st.callSeq):[];
+  if(!Array.isArray(v.callHistory)){
+   calls=(v.bidHistory||[]).slice(st.bids||0).map(b=>({seat:b.seat,text:b.value?b.value+' · '+suits[b.value-1]:'Passe'}));
+   if(v.callSeat>=0&&v.callText&&!calls.some(c=>c.seat===v.callSeat&&(c.text===v.callText||c.text.endsWith(' · '+v.callText))))calls.push({seat:v.callSeat,text:v.callText});
+  }
+  if(!st.callSeq&&v.tricks>0)calls=calls.slice(-1);
+  for(const c of calls)if(c.seat>=0&&c.seat<4&&c.text)st.queue.push({kind:'call',data:c});
+ }
+ st.bids=(v.bidHistory||[]).length;st.callSeq=v.callSeq;
  // Only public, explicitly declared melds are exposed by the engine.
  for(const h of (v.meldHistory||[]).slice(st.melds)){st.queue.push({kind:'meld',data:h});}
  st.melds=(v.meldHistory||[]).length;
  if(v.meldResult&&!st.result){st.result=true;if(v.meldResult.reason!=='none')st.queue.push({kind:'result',data:v.meldResult});}
  for(const h of (v.history||[]).slice(st.tricks))st.queue.push({kind:'trick',data:h});
  st.tricks=v.tricks;if(v.ended&&!st.ended&&!v.redeal)sound('win');st.ended=v.ended;
- if(newCall&&v.callText&&v.callSeat>=0){if(/KONTRA/i.test(v.callText))sound('kontra');st.call={seat:v.callSeat,text:v.callText,until:Date.now()+2400};if(!/Terz|Quart|Quint|Sixt|Folge/.test(v.callText))sound('call',v.callText);}
  if(newCall||st.oldHand!==JSON.stringify(v.hand)||st.oldTurn!==v.turn)st.busy=false;
  if(st.lastHand!==v.hand.join(',')&&(st.lastHand===''||st.wasBidding&&!v.bidding))st.dealUntil=Date.now()+650;st.lastHand=v.hand.join(',');st.wasBidding=v.bidding;st.oldHand=JSON.stringify(v.hand);st.oldTurn=v.turn;
  setMusic(v.bidding?0:v.ended||v.tricks>=6||v.level>=1?2:1);
@@ -84,19 +102,23 @@ function showPanel(st,title,body){st.overlay.replaceChildren();let box=el('div',
 function closePanel(st){st.overlay.replaceChildren();st.overlay.classList.remove('open');}
 function advance(st){
  if(instance!==st||st.active||!st.queue.length||st.manual)return;
- const item=st.queue.shift();st.active=item;draw(st);
+ const item=st.queue.shift();st.active=item;
+ if(item.kind==='call')st.call={...item.data,until:Date.now()+CALL_MS};
+ draw(st);
  const {view:v,names}=st.options;let time=3000;
- if(item.kind==='meld'){
+ if(item.kind==='call'){
+  closePanel(st);time=CALL_MS;if(/KONTRA/i.test(item.data.text))sound('kontra');sound('call',item.data.text);
+ }else if(item.kind==='meld'){
   const wrap=el('div','kp-melds');for(const m of item.data.sequences){
    const line=el('div','kp-meld-line');line.append(el('strong','',nameMeld(m.length)+' · '+suits[m.suit]+' bis '+ranks[m.high]+(m.suit===v.trump?' · Trumpf':'')));
    let cards=el('div','kp-reveal-cards');m.cards.forEach(c=>cards.append(card(c)));line.append(cards,el('small','',m.points+' mögliche Punkte'));wrap.append(line);}
-  showPanel(st,names[item.data.seat]+(names[item.data.seat]==='Du'?' meldest':' meldet'),wrap);sound('call',item.data.sequences.map(m=>nameMeld(m.length)).join(' und '));
+  showPanel(st,names[item.data.seat]+(names[item.data.seat]==='Du'?' meldest':' meldet'),wrap);
  }else if(item.kind==='result'){
   showPanel(st,'Meldungen entschieden',comparison(st,item.data));time=4200;sound('meld');
  }else{
   closePanel(st);time=2520;sound('snap');
  }
- st.timer=setTimeout(()=>{if(instance!==st)return;st.active=null;closePanel(st);draw(st);advance(st);},time);
+ st.timer=setTimeout(()=>{if(instance!==st)return;st.active=null;st.call=null;closePanel(st);draw(st);advance(st);},time);
 }
 function comparison(st,r){
  const {view:v,names,my}=st.options;let wrap=el('div','kp-comparison');
@@ -121,21 +143,37 @@ function history(st){const wrap=el('div','kp-history'),{view:v,names}=st.options
 function settings(st){
  let body=el('div','kp-settings');[['Musik',musicVol,'music'],['SFX · Sprache & Effekte',sfxVol,'sfx']].forEach(([label,value,key])=>{
  let lab=el('label','',label),slide=el('input');slide.type='range';slide.min='0';slide.max='100';slide.value=Math.round(value*100);slide.oninput=()=>{let x=Number(slide.value)/100;setVolume(key==='music'?x:musicVol,key==='sfx'?x:sfxVol);st.cb.volume?.(musicVol,sfxVol);};lab.append(slide);body.append(lab);
- });body.append(btn('Tisch verlassen',()=>{st.manual=false;closePanel(st);st.cb.leave();}));manual(st,'Einstellungen',body);
+ });body.append(btn('Alles stummschalten',()=>{setVolume(0,0);st.cb.volume?.(0,0);body.querySelectorAll('input').forEach(slide=>slide.value=0);},'kp-gold'));body.append(btn('Tisch verlassen',()=>{st.manual=false;closePanel(st);st.cb.leave();}));manual(st,'Einstellungen',body);
 }
 function reaction(st){let body=el('div','kp-reactions');emoji.forEach((e,i)=>body.append(btn(e,()=>{st.manual=false;closePanel(st);st.cb.react?.(i);})));manual(st,'Reagieren',body);}
 function photo(raw){if(typeof raw!=='string'||!raw)return null;let src;if(/^avatar:[0-3]$/.test(raw))src='assets/player_'+raw.slice(-1)+'.webp';else if(/^[A-Za-z0-9+/=]+$/.test(raw))src='data:image/jpeg;base64,'+raw;else if(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(raw))src=raw;else return null;let i=el('img','kp-photo');i.src=src;i.alt='';return i;}
 function draw(st){
- const {view:v,names,my,reactions=[],photos=[]}=st.options,ui=st.ui;const blocked=!!st.active||st.queue.length>0||st.busy;
+ const {view:v,names,my,reactions=[],photos=[],characters=[]}=st.options,ui=st.ui;const blocked=!!st.active||st.queue.length>0||st.busy;
+ // Keep the original stage intact; replace only the chosen seat artwork.
+ const scene=st.shell.querySelector('.kp-scene');
+ const selections=Array.from({length:3},(_,i)=>characterIndex(characters[(my+i+1)%4])??originalCharacters[i+1]);
+ if(st.sceneKey!==selections.join(',')){
+  st.sceneKey=selections.join(',');scene.replaceChildren();
+  st.expressions=[];
+  selections.forEach((c,i)=>{
+   const variant=c===3?3:[[0,1,2],[1,2,0],[2,0,1]].findIndex(a=>a[i]===c);
+   if(c!==originalCharacters[i+1]){let layer=el('div','kp-character character-'+(i+1));layer.style.backgroundImage='url(assets/characters/scene-'+variant+'.webp)';scene.append(layer);}
+   let face=el('div','kp-expression expression-'+(i+1));face.style.backgroundImage='url(assets/characters/smile-'+variant+'.webp)';st.expressions.push(face);scene.append(face);
+  });
+ }
+ for(let rel=1;rel<=3;rel++){
+  const p=(my+rel)%4,smile=st.active?.kind==='trick'&&st.active.data.winner===p||['😂','👍','👏','❤️','🍻','😎'].includes(reactions[p]);
+  if(smile)st.expressions[rel-1].classList.add('smiling');else st.expressions[rel-1].classList.remove('smiling');
+ }
  ui.replaceChildren();
  let scoreboard=el('div','kp-score');const scoreChanged=st.shownScores!==v.scores.join(',');st.shownScores=v.scores.join(',');scoreboard.append(el('div','kp-score-team'+(scoreChanged?' changed':''),'WIR  '+v.scores[my%2]));
  let center=el('div','kp-trump');center.append(v.trump>=0?suitBadge(v.trump,'kp-suit'):v.bid>0?suitBadge(v.bid-1,'kp-suit'):el('span','kp-suit','♜'),el('small','',v.trump>=0?suits[v.trump]+' · Trumpf':v.bid>0?names[v.bidder]+' · '+suits[v.bid-1]:'Reizen'));
  scoreboard.append(center,el('div','kp-score-team'+(scoreChanged?' changed':''),'GEGNER  '+v.scores[1-my%2]));ui.append(scoreboard);
  for(let rel=1;rel<=3;rel++){
   let p=(my+rel)%4,s=el('div','kp-seat seat-'+rel+(v.turn===p&&!blocked?' active':''));
-  let name=el('span','kp-name',names[p]);let img=photo(photos[p]);if(img)name.prepend(img);if(v.bidder===p&&v.trump>=0)name.append(suitBadge(v.trump,'kp-trump-mark'));
+  let name=el('span','kp-name',names[p]);let img=photo(photos[p]&&!/^avatar:/.test(photos[p])?photos[p]:'avatar:'+(characterIndex(characters[p])??originalCharacters[rel]));if(img)name.prepend(img);if(v.bidder===p&&v.trump>=0)name.append(suitBadge(v.trump,'kp-trump-mark'));
   s.append(name);let r=reactions[p];if(r!=null){let re=el('span','kp-reaction',r);s.append(re);setTimeout(()=>re.remove(),3500);}
-  if(st.call?.seat===p&&st.call.until>Date.now()){let call=el('span','kp-call',st.call.text);s.append(call);setTimeout(()=>call.remove(),st.call.until-Date.now());}ui.append(s);
+  if(st.call?.seat===p&&st.call.until>Date.now()){let call=el('span','kp-call',st.call.text);call.setAttribute('role','status');s.append(call);s.classList.add('speaking');}ui.append(s);
  }
  const trick=st.active?.kind==='trick'?st.active.data:null,table=trick?trick.cards:v.table,leader=trick?trick.leader:v.leader,winner=trick?trick.winner:leadSeat(v);
  if(!v.bidding){let pile=el('div','kp-pile'+(trick?' collecting':''));
@@ -159,8 +197,10 @@ function draw(st){
   if(!legal&&!v.bidding&&!v.ended&&v.turn===my&&!blocked)c.classList.add('unavailable');
   let offset=i-(n-1)/2;c.style.setProperty('--x',offset);c.style.setProperty('--abs',Math.abs(offset));c.style.setProperty('--n',n);c.style.zIndex=i+1;hand.append(c);});ui.append(hand);
  let own=el('div','kp-self',names[my]);if(v.bidder===my&&v.trump>=0)own.append(suitBadge(v.trump,'kp-trump-mark'));
- let ownPhoto=photo(photos[my]);if(ownPhoto)own.prepend(ownPhoto);if(reactions[my]!=null)own.append(el('span','kp-reaction',reactions[my]));ui.append(own);
+ let ownPhoto=photo(photos[my]&&!/^avatar:/.test(photos[my])?photos[my]:'avatar:'+(characterIndex(characters[my])??0));if(ownPhoto)own.prepend(ownPhoto);if(reactions[my]!=null)own.append(el('span','kp-reaction',reactions[my]));ui.append(own);
+ if(st.call?.seat===my&&st.call.until>Date.now()){let call=el('span','kp-own-call','Du: '+st.call.text);call.setAttribute('role','status');ui.append(call);}
  let nav=el('nav','kp-nav');nav.append(btn('☺',()=>reaction(st)),btn('▤',()=>history(st)),btn('⚙',()=>settings(st)));nav.children[0].ariaLabel='Reagieren';nav.children[1].ariaLabel='Stichübersicht';nav.children[2].ariaLabel='Einstellungen';ui.append(nav);
 }
+document.addEventListener('contextmenu',e=>{if(e.target.closest?.('.kp'))e.preventDefault();});
 window.KlaberPremium={render,unmount,setVolume,pause:pauseMusic,resume:resumeMusic,setMusic};
 })();

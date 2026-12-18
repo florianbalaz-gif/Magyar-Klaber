@@ -7,7 +7,7 @@ import de.balaz.klaber.KlaberRules.*;
 final class OnlineGame {
  final List<List<Card>> hands=new ArrayList<>();
  final List<Card> trick=new ArrayList<>(),lastTrick=new ArrayList<>();
- final List<Map<String,Object>> history=new ArrayList<>(),bidHistory=new ArrayList<>();
+ final List<Map<String,Object>> history=new ArrayList<>(),bidHistory=new ArrayList<>(),callHistory=new ArrayList<>();
  int lastLeader=0;
  final List<List<Meld>> melds=new ArrayList<>();
  final List<Map<String,Object>> meldHistory=new ArrayList<>();
@@ -24,7 +24,7 @@ final class OnlineGame {
  int leader, tricks, lastWinner=-1;
  boolean ended, redeal;
  int callSeat=-1,callSeq=0;String callText="";
- void call(int seat,String text){callSeat=seat;callText=text;callSeq++;}
+ void call(int seat,String text){callSeat=seat;callText=text;Map<String,Object> entry=new HashMap<>();entry.put("seat",seat);entry.put("text",text);entry.put("seq",++callSeq);callHistory.add(entry);}
  static String androidFreeJoin(List<String> labels){return String.join(" · ",labels);}
  static String meldLabel(int length){switch(length){case 3:return "Terz";case 4:return "Quart";case 5:return "Quint";case 6:return "Sixt";default:return length+"er Folge";}}
  OnlineGame(long seed,boolean[] bots){
@@ -36,7 +36,7 @@ final class OnlineGame {
   if(p<0||p>3||ended)throw new IllegalArgumentException("Spiel beendet");
   if(!bids.finished()){
    if(!kind.equals("B"))throw new IllegalArgumentException("Reizphase");
-   bids.bid(p,value);Map<String,Object> bidEntry=new HashMap<>();bidEntry.put("seat",p);bidEntry.put("value",value);bidHistory.add(bidEntry);call(p,value==0?"Passe":new String[]{"Eichel","Blatt","Schellen","Herz"}[value-1]);
+   bids.bid(p,value);Map<String,Object> bidEntry=new HashMap<>();bidEntry.put("seat",p);bidEntry.put("value",value);bidHistory.add(bidEntry);call(p,value==0?"Passe":value+" · "+new String[]{"Eichel","Blatt","Schellen","Herz"}[value-1]);
    if(bids.finished()){
     if(bids.redeal()){ended=true;redeal=true;return;}
     trump=bids.trump();kontra=new KlaberKontra(bids.winner()%2);deal.finish(0);
@@ -92,7 +92,7 @@ final class OnlineGame {
   m.put("trump",trump==null?-1:trump.ordinal());m.put("leader",leader);m.put("tricks",tricks);
   m.put("meldHistory",new ArrayList<>(meldHistory));m.put("meldResult",meldResult);
   m.put("history",new ArrayList<>(history));m.put("bidHistory",new ArrayList<>(bidHistory));
-  m.put("callSeat",callSeat);m.put("callText",callText);m.put("callSeq",callSeq);
+  m.put("callSeat",callSeat);m.put("callText",callText);m.put("callSeq",callSeq);m.put("callHistory",new ArrayList<>(callHistory));
   m.put("lastLeader",lastLeader);List<Integer> previous=new ArrayList<>();for(Card c:lastTrick)previous.add(id(c));m.put("lastTrick",previous);
   m.put("winner",lastWinner);m.put("level",kontra==null?0:kontra.level());
   m.put("canKontra",kontra!=null&&!ended&&kontra.canCall(p%2));

@@ -15,7 +15,7 @@ public class MainActivity extends Activity {
  private void closePremium(){if(premium!=null){premium.dispose();premium=null;}premiumGame=null;}
  private void refreshPremium(){
   if(premium==null||premiumGame==null)return;
-  Map<String,Object> o=new HashMap<>();o.put("view",premiumGame.view(0));o.put("my",0);o.put("key",String.valueOf(roundKey));o.put("names",Arrays.asList("Du","KI 1","Partner","KI 2"));o.put("restart",true);
+  Map<String,Object> o=new HashMap<>();o.put("view",premiumGame.view(0));o.put("my",0);o.put("key",String.valueOf(roundKey));o.put("names",Arrays.asList("Du","KI 1","Partner","KI 2"));o.put("restart",true);o.put("characters",Arrays.asList(KlaberCharacters.local(this),1,2,0));
   String[] emojis={"😂","👍","😮","😎","👏","❤️","🍻","🖕","💩"};
   o.put("reactions",Arrays.asList(premiumReaction==null?null:emojis[premiumReaction],null,null,null));premium.update(o);
  }
@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
  private void settings(){
   LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(32,16,32,8);
   addVolume(box,"Musik","music");addVolume(box,"SFX · Sprache und Spieleffekte","sfx");
+  Button mute=new Button(this);mute.setText("Alles stummschalten");box.addView(mute);mute.setOnClickListener(v->{GameAudio.prefs(this).edit().putFloat("music",0).putFloat("sfx",0).apply();music.stop();audio.stopSpeech();for(int i=0;i<box.getChildCount();i++)if(box.getChildAt(i) instanceof SeekBar)((SeekBar)box.getChildAt(i)).setProgress(0);});
+  Button character=new Button(this);character.setText("Tischcharakter für KI-Spiel auswählen");box.addView(character);character.setOnClickListener(v->KlaberCharacters.choose(this,KlaberCharacters.local(this),i->KlaberCharacters.saveLocal(this,i)));
   Switch mobile=new Switch(this);mobile.setText("Updates über mobile Daten");mobile.setChecked(StartupUpdate.mobileAllowed(this));box.addView(mobile);
   mobile.setOnCheckedChangeListener((b,on)->getSharedPreferences("updates",MODE_PRIVATE).edit().putBoolean("mobileAllowed",on).apply());
   if(account.user()!=null){Button profile=new Button(this);profile.setText("Spielerprofil");box.addView(profile);
@@ -103,13 +105,14 @@ public class MainActivity extends Activity {
    button("Online spielen",()->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class)));
   }else{
    button("Mit Google anmelden",()->account.login(this::menu));
+   button("Als Gast online spielen",()->startActivity(new android.content.Intent(this,KlaberOnlineActivity.class)));
    if(!account.configured())label("Google-Anmeldung benötigt Firebase-Konfiguration");
   }
   button("Mit 3 KI spielen",this::start);
   button("Spielregeln",()->startActivity(new android.content.Intent(this,RulesActivity.class)));
   button("Die Geschichte des Kláber",()->startActivity(new android.content.Intent(this,HistoryActivity.class)));
   button("Einstellungen",this::settings);
-  label("V2.26.2 · Magyar Kláber");signature();
+  label("V2.27.0 · Magyar Kláber");signature();
  }
  @Override public void onBackPressed(){if(lobby!=null){lobby.back();}else if(gameActive)menu();else super.onBackPressed();}
  @Override protected void onDestroy(){closePremium();music.stop();if(audio!=null)audio.close();gameHandler.removeCallbacksAndMessages(null);if(lobby!=null)lobby.close();super.onDestroy();}
@@ -122,6 +125,7 @@ public class MainActivity extends Activity {
    public void leave(){menu();}
    public void react(int i){premiumReaction=i;refreshPremium();gameHandler.postDelayed(()->{premiumReaction=null;refreshPremium();},3500);}
    public void speak(String words){audio.say(words);}
+   public void stopSpeech(){audio.stopSpeech();}
   });
   setContentView(premium);refreshPremium();
  }

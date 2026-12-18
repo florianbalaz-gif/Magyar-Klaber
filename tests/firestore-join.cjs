@@ -22,7 +22,9 @@ const {readFileSync}=require('node:fs');
  const guestDoc=doc(guest,'klaberTables','new','guests','guest');
  await assertSucceeds(updateDoc(ref(guest,'new'),{players:['alice','bob','carol','guest'],seatOrder:['alice','bob','carol','guest']}));
  await assertSucceeds(setDoc(guestDoc,{name:'Gast Max'}));
- await assertSucceeds(updateDoc(guestDoc,{name:'Max'}));
+ await assertSucceeds(updateDoc(guestDoc,{name:'Max',character:3}));
+ await assertFails(updateDoc(guestDoc,{character:4}));
+ await assertFails(updateDoc(guestDoc,{character:'3'}));
  await assertFails(setDoc(doc(guest,'klaberTables','new','guests','alice'),{name:'Fake'}));
  await assertFails(setDoc(doc(guest,'klaberProfiles','guest'),{name:'Max',nameLower:'max',photo:'',lastSeen:serverTimestamp()}));
  await assertFails(getDoc(doc(anon,'klaberTables','new','guests','guest')));
@@ -34,7 +36,11 @@ const {readFileSync}=require('node:fs');
  await assertSucceeds(getDoc(doc(a,'klaberTables','new','reactions','guest')));
  // Stable invitation: re-invite replaces the same document; only the
  // sender or recipient may read/delete, only the sender may overwrite.
- await assertSucceeds(setDoc(doc(b,'klaberProfiles','bob'),{name:'Bob',nameLower:'bob',photo:'',lastSeen:serverTimestamp()}));
+ await assertSucceeds(setDoc(doc(b,'klaberProfiles','bob'),{name:'Bob',nameLower:'bob',photo:'',character:1,lastSeen:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(b,'klaberProfiles','bob'),{character:3,lastSeen:serverTimestamp()}));
+ await assertFails(updateDoc(doc(b,'klaberProfiles','bob'),{character:-1,lastSeen:serverTimestamp()}));
+ await assertFails(updateDoc(doc(b,'klaberProfiles','bob'),{character:'1',lastSeen:serverTimestamp()}));
+ await assertFails(updateDoc(doc(a,'klaberProfiles','bob'),{character:0,lastSeen:serverTimestamp()}));
  await assertSucceeds(setDoc(ref(a,'inviteTable'),data()));
  const inv=db=>doc(db,'klaberInvites','alice_bob');
  const payload=()=>({from:'alice',to:'bob',table:'inviteTable',createdAt:serverTimestamp()});

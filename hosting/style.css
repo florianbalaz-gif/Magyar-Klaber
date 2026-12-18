@@ -282,3 +282,4 @@ header:has(.online-count) #sound{margin-left:0}
 .game-controls .hand .shared-card:disabled{opacity:1;filter:none;box-shadow:0 2px 6px #0008}
 .game-controls .hand .shared-card:not(:disabled){box-shadow:0 0 0 1px #e6bc62,0 2px 6px #0008}
 .invite-status{font-size:.85rem;color:#dbd3bc}.presence-row .invite-time{font-variant-numeric:tabular-nums;color:#f5dc9e}
+.character-picker{margin:12px 0;color:#fae3aa}.character-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:8px}.character-choices button{padding:4px;min-width:0;display:grid;gap:4px;justify-items:center;border:1px solid #967645;background:#25180e;color:#ffe0a6;border-radius:10px;font-size:12px}.character-choices button[aria-pressed=true]{border:2px solid #ffdc83;box-shadow:0 0 9px #f6bc5e80;background:#53351b}.character-choices img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px}.character-choices span{overflow:hidden;text-overflow:ellipsis;max-width:100%}

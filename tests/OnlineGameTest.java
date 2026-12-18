@@ -61,7 +61,15 @@ public class OnlineGameTest {
   if(!"tie".equals(KlaberRules.meldResult(List.of(e),List.of(b),t).get("reason")))throw new AssertionError("Tie explanation");
   if(!"trump".equals(KlaberRules.meldResult(List.of(h),List.of(b),t).get("reason")))throw new AssertionError("Trump explanation");
  }
- public static void main(String[] args){
+ static void testCalls(){
+  OnlineGame g=new OnlineGame(123,new boolean[]{false,false,false,false});
+  g.action(0,"B",1);g.action(1,"B",0);g.action(2,"B",2);g.action(3,"B",0);g.action(0,"B",0);g.action(1,"B",0);
+  List<?> history=(List<?>)g.view(0).get("callHistory");
+  List<String> expected=Arrays.asList("1 · Eichel","Passe","2 · Blatt","Passe","Passe","Passe");
+  if(history.size()!=expected.size())throw new AssertionError("Missing calls");
+  for(int i=0;i<history.size();i++){Map<?,?> e=(Map<?,?>)history.get(i);if(!expected.get(i).equals(e.get("text"))||!Integer.valueOf(i+1).equals(e.get("seq")))throw new AssertionError("Incorrect call history");}
+ }
+ public static void main(String[] args){testCalls();
   // Online hand and legal cards are decoded separately from the server view.
   KlaberRules.Card handCard=new KlaberRules.Card(KlaberRules.Suit.BLATT,KlaberRules.Rank.OBER);
   KlaberRules.Card legalCard=new KlaberRules.Card(KlaberRules.Suit.BLATT,KlaberRules.Rank.OBER);

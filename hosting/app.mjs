@@ -1,11 +1,16 @@
 import {replay,suits,ranks,leadingSeat} from './engine.mjs';
 import {INVITE_MS,OFFLINE_MS,HEARTBEAT_MS,inviteState,countdown} from './invite-policy.mjs';
 const root=document.querySelector('#app');
-let guestName='',user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
+let guestName='',guestCharacter=0,user=null,db,auth,F,Auth,ready=false,roomId=null,room=null,view=null,offline=null,stops=[],busy=false,profile=null,muted=true;
 const music=new Audio('assets/violin_csardas.mp3'),snapSound=new Audio('assets/trick_snap.wav');music.loop=true;music.volume=.35;snapSound.volume=.65;let lastCall=-1,lastTricks=-1,lastScores=null,shownTrick=null,trickTimer=null;
 let playFrame=null,frameTimer=null,playedCount=null,animating=false,frameTarget=0;
 const reactionIcons=['😂','👍','😮','😎','👏','❤️','🍻','🖕','💩'];
 let reactions=new Map(),reactionTimer=null,lastReactionAt=0;
+const characterLabels=['Miklós','Ilona','István','Éva'];
+const validCharacter=n=>Number.isInteger(n)&&n>=0&&n<4;
+function storedCharacter(p,fallback=0){if(validCharacter(p?.character))return p.character;return /^avatar:[0-3]$/.test(p?.photo)?Number(p.photo.slice(-1)):fallback;}
+function ownCharacter(){return user?.isAnonymous?guestCharacter:user?storedCharacter(profile):storedCharacter({character:Number(localStorage.getItem('klaber-character')??0)});}
+function characterPicker(selected,onChange){let box=el('section',null,'character-picker');box.append(el('strong','Tischcharakter auswählen'));let row=el('div',null,'character-choices');characterLabels.forEach((name,i)=>{let b=button('',async()=>{await onChange(i);for(let n=0;n<row.children.length;n++)row.children[n].setAttribute('aria-pressed',String(n===i));});b.setAttribute('aria-pressed',String(i===selected));let img=el('img');img.src='assets/player_'+i+'.webp';img.alt='';b.append(img,el('span',name));row.append(b);});box.append(row);return box;}
 const symbols=['♣','♠','◉','♥'],inks=['#754327','#216348','#956019','#a52c3b'];
 const el=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 function button(txt,fn,disabled=false){let b=el('button',txt);b.disabled=disabled;b.onclick=()=>{try{Promise.resolve(fn()).catch(showError);}catch(e){showError(e);}};return b;}
@@ -19,7 +24,7 @@ function showError(e){
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  if(e?.code==='permission-denied')e=Error('Firebase-Berechtigung verweigert ('+e.code+').');
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
-function clean(){KlaberPremium.unmount();document.body.classList.remove("kp-mode");clearTimeout(frameTimer);frameTimer=null;playFrame=null;playedCount=null;animating=false;frameTarget=0;clearTimeout(reactionTimer);reactions.clear();lastScores=null;for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
+function clean(){KlaberPremium.unmount();document.body.classList.remove("kp-mode");clearTimeout(frameTimer);frameTimer=null;playFrame=null;playedCount=null;animating=false;frameTarget=0;clearTimeout(reactionTimer);reactions.clear();lastScores=null;for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();characters.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
  clean();document.body.classList.remove('game-mode');root.replaceChildren();
  let hero=el('section',null,'cafe-hero');
@@ -37,19 +42,22 @@ function home(){
   panel.append(el('p',guestName+' · GAST'));
   let name=el('input');name.placeholder='Gastname';name.value=guestName;
   panel.append(actions(name,button('Gastname ändern',()=>saveGuestName(name.value))));
+  panel.append(characterPicker(guestCharacter,saveGuestCharacter));
   panel.append(actions(button('Zufälligen Tisch finden',randomTable)));
   let code=el('input');code.placeholder='Einladungscode';code.value=new URLSearchParams(location.search).get('table')||'';
   panel.append(actions(code,button('Tisch beitreten',()=>join(code.value.trim()))));
   panel.append(actions(button('Gastsitzung beenden',endGuest)));
  }else if(ready&&user){
   let name=el('input');name.placeholder='Spielername';name.value=profile?.name||user.displayName||'Spieler';
-  panel.append(actions(name,button('Profil speichern',()=>saveProfile(name.value))));
+  let chosen=ownCharacter();panel.append(characterPicker(chosen,i=>{chosen=i;}));
+  panel.append(actions(name,button('Profil speichern',()=>saveProfile(name.value,chosen))));
   panel.append(actions(button('Zufälligen Tisch finden',randomTable)));
   let code=el('input');code.placeholder='Einladungscode';code.value=new URLSearchParams(location.search).get('table')||'';
   panel.append(actions(code,button('Tisch beitreten',()=>join(code.value.trim()))));
   let saved=localStorage.getItem('table:'+user.uid);if(saved)panel.append(actions(button('Gespeicherten Tisch öffnen',()=>watch(saved))));
   panel.append(actions(button('Abmelden',()=>Auth.signOut(auth))));
  }else if(!ready)panel.append(el('p','Online-Verbindung wird vorbereitet oder ist derzeit nicht verfügbar. KI-Spiel ist lokal möglich.','status'));
+ if(!user)panel.append(characterPicker(ownCharacter(),i=>localStorage.setItem('klaber-character',i)));
  panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html';}),
   button('Die Geschichte des Kláber',()=>{location.href='/geschichte.html';})));
  root.append(panel);
@@ -72,7 +80,7 @@ async function removeInvite(t){
  catch(e){t.removing=false;t.retryAt=Date.now()+15000;throw e;}
 }
 function invitationTone(){
- if(muted)return;
+ if(muted||Number(localStorage.getItem('klaber-sfx')??.8)===0)return;
  try{let ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain();osc.connect(gain);gain.connect(ac.destination);
  let now=ac.currentTime;osc.frequency.setValueAtTime(660,now);osc.frequency.setValueAtTime(880,now+.12);
  gain.gain.setValueAtTime(.13,now);gain.gain.exponentialRampToValueAtTime(.001,now+.3);osc.start(now);osc.stop(now+.31);osc.onended=()=>ac.close();}catch{}
@@ -130,22 +138,23 @@ function validateGuestName(value){
 }
 async function startGuest(){
  let value=prompt('Dein Gastname (2–24 Zeichen)','Gastspieler');if(value===null)return;
- guestName=validateGuestName(value);
+ guestName=validateGuestName(value);guestCharacter=0;
  await Auth.setPersistence(auth,Auth.inMemoryPersistence);
  await Auth.signInAnonymously(auth);
 }
 const guestRef=id=>ref('klaberTables',id,'guests',user.uid);
 async function publishGuest(id){
- if(user?.isAnonymous)await F.setDoc(guestRef(id),{name:guestName});
+ if(user?.isAnonymous)await F.setDoc(guestRef(id),{name:guestName,character:guestCharacter});
 }
 async function saveGuestName(value){
  let n=validateGuestName(value);
- if(roomId)await F.setDoc(guestRef(roomId),{name:n});
- guestName=n;profile={name:n,guest:true};if(roomId)render();else home();
+ if(roomId)await F.setDoc(guestRef(roomId),{name:n,character:guestCharacter});
+ guestName=n;profile={name:n,guest:true,character:guestCharacter};if(roomId)render();else home();
 }
+async function saveGuestCharacter(i){if(!validCharacter(i))return;guestCharacter=i;if(profile)profile.character=i;if(roomId){await publishGuest(roomId);render();}}
 async function endGuest(){
  if(auth.currentUser?.isAnonymous){try{await auth.currentUser.delete();}catch{await Auth.signOut(auth);}}
- guestName='';
+ guestName='';guestCharacter=0;
 }
 function setupPresence(){
  clearInterval(presenceInterval);presenceInterval=null;
@@ -233,9 +242,9 @@ async function login(usePopup=false){
 }
 const ref=(...p)=>F.doc(db,...p);
 const table=id=>ref('klaberTables',id),state=id=>ref('klaberTables',id,'private','state');
-async function saveProfile(value){
+async function saveProfile(value,character=ownCharacter()){
  let name=value.trim();if(name.length<2||name.length>24)throw Error('Name muss 2 bis 24 Zeichen haben.');
- let data={name,nameLower:name.toLowerCase(),photo:profile?.photo||'avatar:0',lastSeen:F.serverTimestamp()};
+ let data={name,nameLower:name.toLowerCase(),photo:profile?.photo||'avatar:0',character:validCharacter(character)?character:0,lastSeen:F.serverTimestamp()};
  await F.setDoc(ref('klaberProfiles',user.uid),data);profile=data;setupPresence();home();
 }
 async function create(pub,invite=null){
@@ -398,24 +407,23 @@ async function leave(){
 function startOffline(){
  enableAudio();clean();lastCall=-1;lastTricks=-1;let seed=Math.floor(Math.random()*2**48);offline=replay(seed,['local','bot:1','bot:2','bot:3'],[]);view=offline.view(0);render();
 }
-let names=new Map(),photos=new Map();
+let names=new Map(),photos=new Map(),characters=new Map();
 let guestStops=new Map();
-async function loadNames(players){
+function loadNames(players){
+ const id=roomId;
  for(let p of players){if(!p||p.startsWith('bot:')||p===user?.uid||names.has(p))continue;
-  names.set(p,'Spieler');try{let s=await F.getDoc(ref('klaberProfiles',p));if(s.exists()){names.set(p,s.data().name);photos.set(p,s.data().photo);if(roomId)render();continue;}
-   if(roomId&&!guestStops.has(p)){
-    let stop=F.onSnapshot(ref('klaberTables',roomId,'guests',p),g=>{
-     if(g.exists()){names.set(p,g.data().name+' · GAST');if(roomId)render();}
-    },()=>{});guestStops.set(p,stop);
-   }
-  }catch{}
+  names.set(p,'Spieler');
+  const listen=F.onSnapshot(ref('klaberProfiles',p),s=>{
+   if(roomId!==id||!s.exists())return;let data=s.data();names.set(p,data.name);photos.set(p,data.photo);characters.set(p,storedCharacter(data));render();
+  },()=>{});guestStops.set('profile:'+p,listen);
+  const guest=F.onSnapshot(ref('klaberTables',id,'guests',p),g=>{
+   if(roomId!==id||!g.exists())return;let data=g.data();names.set(p,data.name+' · GAST');characters.set(p,storedCharacter(data));render();
+  },()=>{});guestStops.set('guest:'+p,guest);
  }
 }
+function tableCharacter(p,i){if(p==='local'||p===user?.uid)return ownCharacter();if(p?.startsWith('bot:'))return [3,1,2,0][i];return characters.get(p)??0;}
 function playerName(p,i){return p==='local'||p===user?.uid? (user?.isAnonymous?guestName+' · GAST':'Du'):p?.startsWith('bot:')?'KI '+(i===2?'Partner':i):p?names.get(p)||'Spieler':'Frei';}
-function avatar(p,i){
- let photo=p===user?.uid?profile?.photo:photos.get(p);
- return photo?.startsWith('avatar:')?Number(photo.slice(7))%4:i%4;
-}
+function avatar(p,i){return tableCharacter(p,i);}
 function suitIcon(s){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');
@@ -439,7 +447,7 @@ function card(c,click,disabled=false){
 function tableVisual(seats,v,my){
  let t=el('div',null,'table'),coords=[[50,70],[34,50],[50,30],[66,50]];
  for(let i=0;i<4;i++){let p=seats[(i+my)%4],s=el('div',null,'seat s'+i+(v?.turn===((i+my)%4)?' active':''));
-  let img=el('img');let photo=p===user?.uid?profile?.photo:photos.get(p);img.src=photo&&!photo.startsWith('avatar:')?'data:image/jpeg;base64,'+photo:'assets/player_'+avatar(p,i)+'.webp';s.append(img,el('div',playerName(p,i),'seat-name'));
+  let img=el('img');let photo=p===user?.uid?profile?.photo:photos.get(p);img.src=photo&&!photo.startsWith('avatar:')?'data:image/jpeg;base64,'+photo:'assets/player_'+avatar(p,(i+my)%4)+'.webp';s.append(img,el('div',playerName(p,i),'seat-name'));
   if(v){s.append(el('small',i%2===0?'Dein Team':'Gegner','seat-team'));}
   if(v?.bidder===((i+my)%4)&&v.trump>=0){let mark=el('span',null,'trump-mark');mark.title='Trumpf gewählt: '+suits[v.trump];mark.append(suitIcon(v.trump));s.append(mark,el('small','Trumpf gewählt','trump-seat-label'));}
   let reaction=reactions.get(p);if(reaction&&reaction.until>Date.now())s.append(el('span',reactionIcons[reaction.value],'seat-reaction'));
@@ -521,8 +529,8 @@ function render(){
   if(my<0)return;
   if(!offline)loadNames(seats);
   KlaberPremium.render(root,{view,key:roomId||'offline',my,names:seats.map((p,i)=>p.startsWith('bot:')?['Du','KI 1','Partner','KI 2'][(i-my+4)%4]:playerName(p,i)),restart:!!offline||room?.owner===user?.uid,
-   photos:seats.map(p=>p===user?.uid?profile?.photo:photos.get(p)),reactions:seats.map(p=>{const r=reactions.get(p);return r&&r.until>Date.now()?reactionIcons[r.value]:null;})},
-   {send,restart:()=>offline?startOffline():startGame(true).catch(showError),leave:()=>offline?home():room?.owner===user?.uid?leave().catch(showError):home(),react:i=>sendReaction(i).catch(showError),volume:(m,x)=>{localStorage.setItem('klaber-music',m);localStorage.setItem('klaber-sfx',x);muted=m===0&&x===0;}});
+   photos:seats.map(p=>p===user?.uid?profile?.photo:photos.get(p)),characters:seats.map(tableCharacter),reactions:seats.map(p=>{const r=reactions.get(p);return r&&r.until>Date.now()?reactionIcons[r.value]:null;})},
+   {send,restart:()=>offline?startOffline():startGame(true).catch(showError),leave:()=>offline?home():room?.owner===user?.uid?leave().catch(showError):home(),react:i=>sendReaction(i).catch(showError),volume:(m,x)=>{localStorage.setItem('klaber-music',m);localStorage.setItem('klaber-sfx',x);muted=m===0&&x===0;document.querySelector('#sound').textContent=muted?'♫':'♪';}});
   return;
  }
  document.body.classList.remove('kp-mode');
@@ -539,7 +547,7 @@ function render(){
   panel.append(actions(code,button('Einladungslink kopieren',()=>navigator.clipboard.writeText(link)),whatsapp));
   if(user.isAnonymous){
    let n=el('input');n.value=guestName;n.placeholder='Gastname';
-   panel.append(actions(n,button('Gastname ändern',()=>saveGuestName(n.value))));
+   panel.append(actions(n,button('Gastname ändern',()=>saveGuestName(n.value))));panel.append(characterPicker(guestCharacter,saveGuestCharacter));
   }else if(room.owner===user.uid)panel.append(actions(button('Online-Spieler einladen',showOnline)));
   panel.append(reactionPicker());
   panel.append(actions(button('Spielregeln',()=>{location.href='/rules.html?table='+encodeURIComponent(roomId);})));
@@ -658,7 +666,7 @@ async function init(){
   }
   a.onAuthStateChanged(auth,async u=>{
    user=u;profile=null;if(u)sessionStorage.removeItem('klaber-login-fallback');
-   if(u?.isAnonymous){profile={name:guestName,guest:true};}
+   if(u?.isAnonymous){profile={name:guestName,guest:true,character:guestCharacter};}
    else if(u){try{let s=await F.getDoc(ref('klaberProfiles',u.uid));if(s.exists())profile=s.data();}catch(e){showError(e);return;}}
    setupPresence();
    if(!offline&&!roomId)home();
@@ -670,4 +678,4 @@ document.querySelector('#sound').onclick=()=>{if(muted){localStorage.setItem('kl
 document.addEventListener('visibilitychange',()=>{if(document.hidden)KlaberPremium.pause();else if(!muted)KlaberPremium.resume();});
 
 home();init();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261218-18').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261218-19').catch(()=>{});

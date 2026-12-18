@@ -7,15 +7,17 @@ service cloud.firestore {
   function table(id) { return get(/databases/$(database)/documents/klaberTables/$(id)).data; }
   function owner(id) { return signed() && table(id).owner == me(); }
   function member(id) { return signed() && me() in table(id).players; }
+  function validCharacter(v) { return !('character' in v) || (v.character is int && v.character >= 0 && v.character < 4); }
   match /klaberProfiles/{uid} {
    allow get: if signed();
    allow list: if registered();
    allow create, update: if registered() && me() == uid
-    && request.resource.data.keys().hasOnly(['name','nameLower','photo','lastSeen'])
+    && request.resource.data.keys().hasOnly(['name','nameLower','photo','lastSeen','character'])
     && request.resource.data.name is string && request.resource.data.name.size() >= 2
     && request.resource.data.name.size() <= 24
     && request.resource.data.nameLower is string && request.resource.data.nameLower.size() <= 48
     && request.resource.data.photo is string && request.resource.data.photo.size() <= 200000
+    && validCharacter(request.resource.data)
     && request.resource.data.lastSeen == request.time;
   }
   match /klaberFriendships/{pair} {
@@ -125,7 +127,8 @@ service cloud.firestore {
     allow read: if member(id);
     allow create, update: if member(id) && me() == uid
      && request.auth.token.firebase.sign_in_provider == 'anonymous'
-     && request.resource.data.keys().hasOnly(['name'])
+     && request.resource.data.keys().hasOnly(['name','character'])
+     && validCharacter(request.resource.data)
      && request.resource.data.name is string
      && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 24;
     allow delete: if signed() && (me() == uid || owner(id));

@@ -49,6 +49,8 @@ jobs:
           node --check hosting/app.mjs
           node --check hosting/engine.mjs
           node tests/invite-policy.mjs
+          node tests/call-history.mjs
+          node tests/premium-calls.cjs
       - name: Deploy Firestore security rules
         run: npx --yes firebase-tools@13 deploy --only firestore:rules --project balaz-klaber --non-interactive
       - name: Deploy Firebase Hosting

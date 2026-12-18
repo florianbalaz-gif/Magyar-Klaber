@@ -15,6 +15,7 @@ final class KlaberPremiumView extends WebView {
   void leave();
   void react(int index);
   void speak(String words);
+  void stopSpeech();
  }
  private final Activity activity;
  private final Actions actions;
@@ -55,6 +56,7 @@ final class KlaberPremiumView extends WebView {
   @JavascriptInterface public void leave(){run(actions::leave);}
   @JavascriptInterface public void react(int i){if(i>=0&&i<9)run(()->actions.react(i));}
   @JavascriptInterface public void speak(String words){if(words!=null&&words.length()<=100)run(()->actions.speak(words));}
+  @JavascriptInterface public void stopSpeech(){run(actions::stopSpeech);}
   @JavascriptInterface public void volume(float m,float s){if(Float.isFinite(m)&&Float.isFinite(s))run(()->GameAudio.prefs(activity).edit().putFloat("music",Math.max(0,Math.min(1,m))).putFloat("sfx",Math.max(0,Math.min(1,s))).apply());}
  }
 }

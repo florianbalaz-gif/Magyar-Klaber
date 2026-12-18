@@ -67,3 +67,22 @@ body.kp-mode{min-height:0!important}.kp-photo{width:1.55em;height:1.55em;border-
 /* Buttons must use precisely the same sprite scaling as read-only cards. */
 .kp .kp-card{background-size:800% 100%!important;background-repeat:no-repeat!important}
 .kp-hand button.kp-card:active{transform:translateX(calc(-50% + var(--x)*min(8.5cqw,7.6dvh))) rotate(calc(var(--x)*3.1deg));scale:.97}
+/* Independent seat art; unselected original characters remain pixel-identical. */
+.kp-scene .kp-character{position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none;mask-composite:intersect;-webkit-mask-composite:source-in}
+.kp-character.character-1{mask-image:linear-gradient(to right,#000 0 29%,transparent 36%),linear-gradient(to bottom,#000 0 38%,transparent 46%)}
+.kp-character.character-2{mask-image:linear-gradient(to right,transparent 28%,#000 34% 66%,transparent 72%),linear-gradient(to bottom,#000 0 34%,transparent 43%)}
+.kp-character.character-3{mask-image:linear-gradient(to right,transparent 64%,#000 71% 100%),linear-gradient(to bottom,#000 0 38%,transparent 46%)}
+.kp,.kp *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}.kp img{-webkit-user-drag:none;pointer-events:none}
+/* Dedicated action strip. Its lowest edge is above the highest raised hand card. */
+.kp-pile{height:20.5%;top:38.2%}.kp-status{top:59%;height:6.5%;gap:1px;justify-content:center}.kp-info{font-size:clamp(9px,2.7cqw,14px);padding:1px 8px}.kp-turn{font-size:clamp(10px,3.55cqw,19px);padding:3px 12px}
+.kp-controls:not(.bidding){top:65.8%;bottom:28.8%;align-items:center;flex-wrap:nowrap;gap:4px}.kp-controls:not(.bidding) button{font-size:clamp(9px,min(3.1cqw,2.5dvh),16px);max-height:100%;min-height:min(34px,5dvh);padding:4px 9px;white-space:nowrap;line-height:1.05}
+.kp-hand .kp-card{width:min(25%,10.8dvh);max-height:17dvh;aspect-ratio:192/292}.kp-hand .kp-card.playable:hover,.kp-hand .kp-card.playable:focus-visible{translate:0 -4%}
+.kp-call{max-width:29cqw;white-space:normal;text-align:center;line-height:1.1;z-index:7;color:#fff4d8;background:#2c1c0ef5;animation:kp-pop .22s ease-out both;overflow-wrap:anywhere;box-shadow:0 3px 13px #000b,0 0 12px #c38a3450}.kp-seat.speaking .kp-name{border-color:#ffe2a6;box-shadow:0 0 12px #eeaf5a}.kp-seat:has(.kp-call) .kp-reaction{bottom:calc(110% + 45px)}
+.kp-own-call{position:absolute;top:56.2%;left:50%;transform:translateX(-50%);z-index:9;border:1px solid #dcb777;background:#2c1c0ef5;color:#fff4d8;border-radius:12px;padding:4px 10px;max-width:90%;font-size:clamp(10px,3.4cqw,18px);text-align:center;animation:kp-pop .22s ease-out both}
+@media (max-height:520px){.kp-controls:not(.bidding) button{padding:1px 5px}.kp-info,.kp-turn{padding:1px 5px}.kp-status{height:7.5%;gap:0}}
+/* The original facial identities are preserved in separately generated smile frames. */
+.kp-expression{position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat;opacity:0;pointer-events:none;transition:opacity .42s ease-in-out}
+.kp-expression.expression-1{mask-image:radial-gradient(ellipse 13% 13% at 15% 16%,#000 0 52%,transparent 100%)}
+.kp-expression.expression-2{mask-image:radial-gradient(ellipse 13% 13% at 50% 13%,#000 0 55%,transparent 100%)}
+.kp-expression.expression-3{mask-image:radial-gradient(ellipse 13% 13% at 85% 16%,#000 0 52%,transparent 100%)}
+.kp-expression.smiling{opacity:1}@media(prefers-reduced-motion:reduce){.kp-expression{transition:none}}

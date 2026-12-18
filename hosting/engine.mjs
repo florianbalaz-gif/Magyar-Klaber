@@ -49,15 +49,15 @@ export class Game{
   this.ended=false;this.redeal=false;this.tricks=0;this.leader=0;this.table=[];this.lastTrick=[];
   this.winner=-1;this.lastLeader=0;this.score=[0,0];this.bellaPoints=[0,0];this.meldPoints=[0,0];
   this.declared=[false,false,false,false];this.bella=[false,false,false,false];this.eligible=[false,false,false,false];
-  this.meldHistory=[];this.meldResult=null;this.history=[];this.bidHistory=[];this.melds=[[],[],[],[]];this.level=0;this.callSeq=0;this.callSeat=-1;this.callText='';
+  this.meldHistory=[];this.meldResult=null;this.history=[];this.bidHistory=[];this.melds=[[],[],[],[]];this.level=0;this.callSeq=0;this.callSeat=-1;this.callText='';this.callHistory=[];
  }
- call(p,s){this.callSeat=p;this.callText=s;this.callSeq++;}
+ call(p,s){this.callSeat=p;this.callText=s;this.callHistory.push({seat:p,text:s,seq:++this.callSeq});}
  canKontra(p){return this.trump>=0&&!this.ended&&this.level<4&&p%2===(this.bidder%2+1+this.level)%2;}
  action(p,k,v){
   check(p>=0&&p<4&&!this.ended);
   if(this.bidding){
    check(k==='B'&&p===this.turn&&Number.isInteger(v)&&v>=0&&v<=4&&(v===0||v>this.bid));
-   this.bidHistory.push({seat:p,value:v});this.call(p,v?suits[v-1]:'Passe');
+   this.bidHistory.push({seat:p,value:v});this.call(p,v?v+' · '+suits[v-1]:'Passe');
    if(v){this.bid=v;this.bidder=p;this.passes=0;}else this.passes++;
    if(v===4||this.passes>=(this.bid?3:4)){
     if(!this.bid){this.ended=true;this.redeal=true;this.bidding=false;return;}
@@ -121,7 +121,7 @@ export class Game{
  view(p){
   let hand=[...this.hands[p]],turn=this.turn;
   return {turn,ended:this.ended,redeal:this.redeal,bidding:this.bidding,bid:this.bid,bidder:this.bidder,trump:this.trump,
-   leader:this.leader,tricks:this.tricks,callSeat:this.callSeat,callText:this.callText,callSeq:this.callSeq,
+   leader:this.leader,tricks:this.tricks,callSeat:this.callSeat,callText:this.callText,callSeq:this.callSeq,callHistory:this.callHistory.map(h=>({...h})),
    lastLeader:this.lastLeader,lastTrick:[...this.lastTrick],winner:this.winner,level:this.level,
    meldHistory:this.meldHistory.map(h=>({...h})),meldResult:this.meldResult,history:this.history.map(h=>({...h,cards:[...h.cards]})),bidHistory:this.bidHistory.map(b=>({...b})),
    canKontra:this.canKontra(p),canBella:!this.ended&&this.eligible[p]&&!this.bella[p],
