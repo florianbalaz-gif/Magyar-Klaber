@@ -10,6 +10,8 @@ final class OnlineGame {
  final List<Map<String,Object>> history=new ArrayList<>(),bidHistory=new ArrayList<>();
  int lastLeader=0;
  final List<List<Meld>> melds=new ArrayList<>();
+ final List<Map<String,Object>> meldHistory=new ArrayList<>();
+ Map<String,Object> meldResult=null;
  final boolean[] declared=new boolean[4], bella=new boolean[4], eligible=new boolean[4];
  final int[] score=new int[2], bellaPoints=new int[2];
  int[] meldPoints=new int[2];
@@ -48,7 +50,10 @@ final class OnlineGame {
   if(current.next()!=p)throw new IllegalArgumentException("Nicht am Zug");
   if(kind.equals("D")){
    if(declared[p])throw new IllegalArgumentException();
-   declared[p]=true;melds.get(p).addAll(KlaberMelds.detect(hands.get(p)));if(!melds.get(p).isEmpty()){List<String> labels=new ArrayList<>();for(Meld m:melds.get(p))labels.add(meldLabel(m.length));call(p,androidFreeJoin(labels));}return;
+   declared[p]=true;melds.get(p).addAll(KlaberMelds.detect(hands.get(p)));if(!melds.get(p).isEmpty()){List<String> labels=new ArrayList<>();for(Meld m:melds.get(p))labels.add(meldLabel(m.length));call(p,androidFreeJoin(labels));
+    Map<String,Object> entry=new HashMap<>();entry.put("seat",p);List<Map<String,Object>> sequences=new ArrayList<>();
+    for(Meld m:melds.get(p)){Map<String,Object> seq=new HashMap<>();seq.put("length",m.length);seq.put("high",m.high);seq.put("suit",m.suit.ordinal());seq.put("points",m.points);List<Integer> ids=new ArrayList<>();for(int r=m.high-m.length+1;r<=m.high;r++)ids.add(m.suit.ordinal()*8+r);seq.put("cards",ids);sequences.add(seq);}
+    entry.put("sequences",sequences);meldHistory.add(entry);}return;
   }
   if(!kind.equals("P"))throw new IllegalArgumentException();
   declared[p]=true;
@@ -61,7 +66,8 @@ final class OnlineGame {
    if(tricks==1){
     List<Meld> a=new ArrayList<>(),b=new ArrayList<>();
     for(int i=0;i<4;i++)(i%2==0?a:b).addAll(melds.get(i));
-    meldPoints=KlaberRules.meldScores(a,b,Comparator.comparingInt(x->x==trump?4:x.ordinal()));
+    meldPoints=KlaberRules.meldScores(a,b,KlaberRules.meldTieBreak(trump));
+    meldResult=KlaberRules.meldResult(a,b,trump);
    }
    if(tricks==8){ended=true;return;}
    leader=lastWinner;trick.clear();current=new KlaberTrick(leader,trump);
@@ -84,6 +90,7 @@ final class OnlineGame {
   m.put("turn",turn());m.put("ended",ended);m.put("redeal",redeal);
   m.put("bidding",!bids.finished());m.put("bid",bids.highestBid());m.put("bidder",bids.winner());
   m.put("trump",trump==null?-1:trump.ordinal());m.put("leader",leader);m.put("tricks",tricks);
+  m.put("meldHistory",new ArrayList<>(meldHistory));m.put("meldResult",meldResult);
   m.put("history",new ArrayList<>(history));m.put("bidHistory",new ArrayList<>(bidHistory));
   m.put("callSeat",callSeat);m.put("callText",callText);m.put("callSeq",callSeq);
   m.put("lastLeader",lastLeader);List<Integer> previous=new ArrayList<>();for(Card c:lastTrick)previous.add(id(c));m.put("lastTrick",previous);

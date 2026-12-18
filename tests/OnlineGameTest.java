@@ -51,6 +51,16 @@ public class OnlineGameTest {
    }
   }
  }
+ static void testMeldDecisions(){
+  Suit t=Suit.HERZ;
+  Meld e=new Meld(3,5,Suit.EICHEL,20),b=new Meld(3,5,Suit.BLATT,20),h=new Meld(3,5,t,20),q=new Meld(4,4,Suit.SCHELLEN,50),higher=new Meld(3,6,Suit.BLATT,20);
+  if(!Arrays.equals(KlaberRules.meldScores(List.of(e),List.of(b),KlaberRules.meldTieBreak(t)),new int[]{0,0}))throw new AssertionError("Equal nontrump height must tie");
+  if(!Arrays.equals(KlaberRules.meldScores(List.of(e),List.of(h),KlaberRules.meldTieBreak(t)),new int[]{0,20}))throw new AssertionError("Trump must win equal height");
+  if(!Arrays.equals(KlaberRules.meldScores(List.of(q,e),List.of(h),KlaberRules.meldTieBreak(t)),new int[]{70,0}))throw new AssertionError("All winning-team meld points count");
+  if(!Arrays.equals(KlaberRules.meldScores(List.of(h),List.of(higher),KlaberRules.meldTieBreak(t)),new int[]{0,20}))throw new AssertionError("Higher sequence wins before trump");
+  if(!"tie".equals(KlaberRules.meldResult(List.of(e),List.of(b),t).get("reason")))throw new AssertionError("Tie explanation");
+  if(!"trump".equals(KlaberRules.meldResult(List.of(h),List.of(b),t).get("reason")))throw new AssertionError("Trump explanation");
+ }
  public static void main(String[] args){
   // Online hand and legal cards are decoded separately from the server view.
   KlaberRules.Card handCard=new KlaberRules.Card(KlaberRules.Suit.BLATT,KlaberRules.Rank.OBER);
@@ -60,6 +70,7 @@ public class OnlineGameTest {
   if(handCard.equals(new KlaberRules.Card(KlaberRules.Suit.HERZ,KlaberRules.Rank.OBER)))
    throw new AssertionError("Different suits must remain distinct");
 
+  testMeldDecisions();
   testCardPoints();
   testNormalRank();
   testNormalTenWins();

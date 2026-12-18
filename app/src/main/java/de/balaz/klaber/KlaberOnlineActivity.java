@@ -15,6 +15,31 @@ import java.util.*;
 import de.balaz.klaber.KlaberRules.*;
 
 public class KlaberOnlineActivity extends Activity {
+ KlaberPremiumView premium;
+ final Set<String> premiumProfileRequests=new HashSet<>();
+ void closePremium(){if(premium!=null){premium.dispose();premium=null;}premiumProfileRequests.clear();}
+ void renderPremium(){
+  List<String> players=(List<String>)view.get("seats");if(players==null||players.size()!=4)return;
+  int my=players.indexOf(uid);if(my<0)return;
+  if(premium==null){music.stop();premium=new KlaberPremiumView(this,new KlaberPremiumView.Actions(){
+   public void send(String k,int v){KlaberOnlineActivity.this.send(k,v);}
+   public void restart(){if(host&&Boolean.TRUE.equals(view.get("ended")))resetGame(roomId);}
+   public void leave(){if(host)KlaberOnlineActivity.this.leave();else home();}
+   public void react(int i){if(roomId==null)return;long now=System.currentTimeMillis();if(now-lastReactionAt<2200)return;lastReactionAt=now;Map<String,Object> d=new HashMap<>();d.put("value",i);d.put("at",FieldValue.serverTimestamp());table(roomId).collection("reactions").document(uid).set(d).addOnFailureListener(KlaberOnlineActivity.this::error);}
+   public void speak(String words){audio.say(words);}
+  });setContentView(premium);}
+  List<String> names=new ArrayList<>(),reactions=new ArrayList<>(),photos=new ArrayList<>();
+  for(int p=0;p<4;p++){String id=players.get(p);int rel=(p-my+4)%4;
+   names.add(id.startsWith("bot:")?new String[]{"Du","KI 1","Partner","KI 2"}[rel]:display(players,p));
+   Map<String,Object> prof=profiles.get(id);photos.add(id.equals(uid)?myPhoto:prof==null?null:(String)prof.get("photo"));
+   Integer r=reactionValues.get(id);Long at=reactionTimes.get(id);reactions.add(r!=null&&at!=null&&r>=0&&r<reactionIcons.length&&at+3500>System.currentTimeMillis()?reactionIcons[r]:null);
+   if(!id.startsWith("bot:")&&!id.equals(uid)&&!profiles.containsKey(id)&&premiumProfileRequests.add(id)){
+    db.collection("klaberProfiles").document(id).get().addOnSuccessListener(s->{if(s.exists()){profiles.put(id,s.getData());if(premium!=null)renderPremium();}});
+   }
+  }
+  Map<String,Object> opts=new HashMap<>();opts.put("view",view);opts.put("key",roomId);opts.put("my",my);opts.put("names",names);opts.put("reactions",reactions);opts.put("photos",photos);opts.put("restart",host);
+  premium.update(opts);
+ }
  KlaberMusic music; GameAudio audio; int lastCallSeq=-1,lastTricks=-1,lastPlayed=-1;boolean dealShown,celebrated;
  String guestName=null;
  boolean isGuest(){return auth!=null&&auth.user()!=null&&auth.user().isAnonymous();}
@@ -169,7 +194,7 @@ public class KlaberOnlineActivity extends Activity {
  }}};
  void pulse(){if(!presenceReady)return;presence.removeCallbacks(heartbeat);presence.post(heartbeat);}
  void init(){
-  fixedGame=false;
+  closePremium();fixedGame=false;
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(green);
   column=new LinearLayout(this);column.setOrientation(1);column.setPadding(24,28,24,28);scroll.addView(column);setContentView(scroll);
  }
@@ -189,7 +214,7 @@ public class KlaberOnlineActivity extends Activity {
  void error(Exception e){if(!isFinishing())Toast.makeText(this,e.getMessage()==null?"Verbindung fehlgeschlagen":e.getMessage(),Toast.LENGTH_LONG).show();}
  void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  DocumentReference table(String id){return db.collection("klaberTables").document(id);}
- void home(){music.stage(0);detach();roomId=null;page="home";init();title("MAGYAR KLÁBER · ONLINE");
+ void home(){music.stage(0);detach();if(GameAudio.volume(this,"music")>0)music.start();roomId=null;page="home";init();title("MAGYAR KLÁBER · ONLINE");
   if(isGuest()){line(guestName+" · GAST");btn("Gastname ändern",this::guestDialog);btn("Zufälligen Tisch finden",this::randomTable);btn("Privaten Tisch erstellen",()->create(false));EditText code=input("Einladungscode");btn("Einladung beitreten",()->join(code.getText().toString().trim()));btn("Gastsitzung beenden",()->auth.endGuest(()->{guestName=null;finish();}));return;}
   onlineCount=new TextView(this);onlineCount.setTextColor(cream);onlineCount.setTextSize(20);
   onlineCount.setGravity(17);onlineCount.setText("Online · …");column.addView(onlineCount);
@@ -369,16 +394,16 @@ public class KlaberOnlineActivity extends Activity {
   try{send.setPackage("com.whatsapp");startActivity(send);}catch(ActivityNotFoundException e){send.setPackage(null);startActivity(Intent.createChooser(send,"Einladung teilen"));}
  }
  void detach(){
-  if(roomListener!=null){roomListener.remove();roomListener=null;}
+  closePremium();  if(roomListener!=null){roomListener.remove();roomListener=null;}
   if(viewListener!=null){viewListener.remove();viewListener=null;}
   for(ListenerRegistration listener:commandListeners.values())listener.remove();
   if(reactionListener!=null){reactionListener.remove();reactionListener=null;}reactionValues.clear();reactionTimes.clear();
   commandListeners.clear();for(ListenerRegistration l:guestListeners.values())l.remove();guestListeners.clear();
  }
  @Override protected void onResume(){super.onResume();
-  float volume=GameAudio.volume(this,"music");music.volume(volume);if(volume>0)music.start();if(db!=null){pulse();listenInvites();}
+  float volume=GameAudio.volume(this,"music");music.volume(volume);if(premium!=null)premium.resumeGame();else if(volume>0)music.start();if(db!=null){pulse();listenInvites();}
  }
- @Override protected void onPause(){if(inbox!=null)inbox.stop();currentInvites=new ArrayList<>();presence.removeCallbacks(heartbeat);if(music!=null)music.stop();super.onPause();}
+ @Override protected void onPause(){if(inbox!=null)inbox.stop();currentInvites=new ArrayList<>();presence.removeCallbacks(heartbeat);if(music!=null)music.stop();if(premium!=null)premium.pauseGame();super.onPause();}
  @Override protected void onDestroy(){if(inbox!=null)inbox.stop();detach();if(music!=null)music.stop();if(audio!=null)audio.close();super.onDestroy();}
  void watch(String id){
   detach();roomId=id;page="table";view=null;room=null;sendBusy=false;lastCallSeq=-1;lastTricks=-1;lastCallSeat=-1;callTime=0;lastPlayed=-1;dealShown=false;celebrated=false;
@@ -461,6 +486,7 @@ public class KlaberOnlineActivity extends Activity {
  void renderTable(){
   if(!page.equals("table")||room==null)return;
   boolean playing="playing".equals(room.getString("status"));
+  if(playing&&view!=null){renderPremium();return;}
   boolean fixed=playing&&view!=null&&!Boolean.TRUE.equals(view.get("ended"));
   if(fixed)gameInit();else init();
   if(!fixed)title(playing?"Magyar Kláber · Spiel":"Spieltisch");

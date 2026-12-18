@@ -33,6 +33,13 @@ function melds(hand){
  let length=end-start;if(length>=3)out.push({length,high:end-1,s,points:length===3?20:length===4?50:100});start=end;}}
  return out;
 }
+export function meldResult(teams,trump){
+ const cmp=(a,b)=>a.length-b.length||a.high-b.high||Number(a.s===trump)-Number(b.s===trump);
+ const max=a=>a.reduce((x,y)=>!x||cmp(y,x)>0?y:x,null);
+ const a=max(teams[0]),b=max(teams[1]),c=!a?(b?-1:0):!b?1:cmp(a,b);
+ return {winner:c>0?0:c<0?1:-1,reason:!a&&!b?'none':!a||!b?'only':a.length!==b.length?'length':a.high!==b.high?'height':c?'trump':'tie',
+ points:teams.map((ms,i)=>((c>0&&i===0)||(c<0&&i===1))?ms.reduce((n,m)=>n+m.points,0):0)};
+}
 const meldName=m=>({3:'Terz',4:'Quart',5:'Quint',6:'Sixt'}[m.length]||m.length+'er Folge');
 export class Game{
  constructor(seed,bots){
@@ -42,7 +49,7 @@ export class Game{
   this.ended=false;this.redeal=false;this.tricks=0;this.leader=0;this.table=[];this.lastTrick=[];
   this.winner=-1;this.lastLeader=0;this.score=[0,0];this.bellaPoints=[0,0];this.meldPoints=[0,0];
   this.declared=[false,false,false,false];this.bella=[false,false,false,false];this.eligible=[false,false,false,false];
-  this.history=[];this.bidHistory=[];this.melds=[[],[],[],[]];this.level=0;this.callSeq=0;this.callSeat=-1;this.callText='';
+  this.meldHistory=[];this.meldResult=null;this.history=[];this.bidHistory=[];this.melds=[[],[],[],[]];this.level=0;this.callSeq=0;this.callSeat=-1;this.callText='';
  }
  call(p,s){this.callSeat=p;this.callText=s;this.callSeq++;}
  canKontra(p){return this.trump>=0&&!this.ended&&this.level<4&&p%2===(this.bidder%2+1+this.level)%2;}
@@ -63,7 +70,7 @@ export class Game{
   if(k==='E'){check(this.eligible[p]&&!this.bella[p]);this.bella[p]=true;this.bellaPoints[p%2]+=20;this.call(p,'Bella');return;}
   check(this.turn===p);
   if(k==='D'){check(!this.declared[p]);this.declared[p]=true;this.melds[p]=melds(this.hands[p]);
-   if(this.melds[p].length)this.call(p,this.melds[p].map(meldName).join(' · '));return;}
+   if(this.melds[p].length){this.call(p,this.melds[p].map(meldName).join(' · '));this.meldHistory.push({seat:p,sequences:this.melds[p].map(m=>({length:m.length,high:m.high,suit:m.s,points:m.points,cards:Array.from({length:m.length},(_,i)=>m.s*8+m.high-m.length+1+i)}))});}return;}
   check(k==='P');let hand=this.hands[p],lead=this.table.length?suit(this.table[0]):null;
   check(legal(hand,lead,this.trump).includes(v));this.declared[p]=true;hand.splice(hand.indexOf(v),1);this.table.push(v);
   if(this.table.length===4){
@@ -74,10 +81,7 @@ export class Game{
    this.history.push({leader:this.leader,winner:this.winner,cards:[...this.table],points});
    if(this.tricks===1){
     const teams=[[],[]];this.melds.forEach((a,i)=>teams[i%2].push(...a));
-    const cmp=(a,b)=>a.length-b.length||a.high-b.high||((a.s===this.trump?4:a.s)-(b.s===this.trump?4:b.s));
-    const max=a=>a.reduce((x,y)=>!x||cmp(y,x)>0?y:x,null);
-    let a=max(teams[0]),b=max(teams[1]),c=!a?(b?-1:0):!b?1:cmp(a,b);
-    this.meldPoints=teams.map((ms,i)=>((c>0&&i===0)||(c<0&&i===1))?ms.reduce((n,m)=>n+m.points,0):0);
+    this.meldResult=meldResult(teams,this.trump);this.meldPoints=this.meldResult.points;
    }
    if(this.tricks===8){this.ended=true;this.turn=-1;return;}
    this.leader=this.winner;this.table=[];this.turn=this.leader;
@@ -119,7 +123,7 @@ export class Game{
   return {turn,ended:this.ended,redeal:this.redeal,bidding:this.bidding,bid:this.bid,bidder:this.bidder,trump:this.trump,
    leader:this.leader,tricks:this.tricks,callSeat:this.callSeat,callText:this.callText,callSeq:this.callSeq,
    lastLeader:this.lastLeader,lastTrick:[...this.lastTrick],winner:this.winner,level:this.level,
-   history:this.history.map(h=>({...h,cards:[...h.cards]})),bidHistory:this.bidHistory.map(b=>({...b})),
+   meldHistory:this.meldHistory.map(h=>({...h})),meldResult:this.meldResult,history:this.history.map(h=>({...h,cards:[...h.cards]})),bidHistory:this.bidHistory.map(b=>({...b})),
    canKontra:this.canKontra(p),canBella:!this.ended&&this.eligible[p]&&!this.bella[p],
    canMeld:this.trump>=0&&!this.ended&&turn===p&&!this.declared[p]&&melds(hand).length>0,
    hand,legal:turn===p&&!this.ended&&this.trump>=0?legal(hand,this.table.length?suit(this.table[0]):null,this.trump):[],

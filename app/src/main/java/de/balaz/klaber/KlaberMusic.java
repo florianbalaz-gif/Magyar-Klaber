@@ -16,7 +16,11 @@ final class KlaberMusic {
  void start(){if(player==null)open(stage);}
  private int resource(int s){return s==1?R.raw.cafe_reizen:s==2?R.raw.cafe_finale:R.raw.cafe_quartet;}
  private void open(int s){
-  try{player=MediaPlayer.create(context,resource(s));if(player!=null){player.setLooping(true);player.setVolume(volume,volume);player.start();}}catch(RuntimeException e){if(player!=null)player.release();player=null;}
+  try{
+   try(android.content.res.AssetFileDescriptor fd=context.getAssets().openFd("assets/music/"+new String[]{"cafe","play","final"}[s]+".ogg")){
+    player=new MediaPlayer();player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());player.prepare();
+   }catch(Exception e){if(player!=null)player.release();player=MediaPlayer.create(context,resource(s));}
+   if(player!=null){player.setLooping(true);player.setVolume(volume,volume);player.start();}}catch(RuntimeException e){if(player!=null)player.release();player=null;}
  }
  void stage(int next){
   next=Math.max(0,Math.min(2,next));if(next==stage)return;stage=next;

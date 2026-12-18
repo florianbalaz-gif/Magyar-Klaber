@@ -48,6 +48,18 @@ public final class KlaberRules {
   if(c==0)c=Integer.compare(a.high,b.high);
   return c==0?tieBreak.compare(a.suit,b.suit):c;
  }
+ public static Comparator<Suit> meldTieBreak(Suit trump){return Comparator.comparingInt(x->x==trump?1:0);}
+ public static Map<String,Object> meldResult(List<Meld> a,List<Meld> b,Suit trump){
+  Comparator<Suit> tie=meldTieBreak(trump);
+  Comparator<Meld> order=(x,y)->compare(x,y,tie);
+  Meld x=a.isEmpty()?null:Collections.max(a,order),y=b.isEmpty()?null:Collections.max(b,order);
+  int c=x==null?(y==null?0:-1):y==null?1:compare(x,y,tie);
+  String reason=x==null&&y==null?"none":x==null||y==null?"only":x.length!=y.length?"length":x.high!=y.high?"height":c!=0?"trump":"tie";
+  int[] points=meldScores(a,b,tie);
+  Map<String,Object> m=new HashMap<>();
+  m.put("winner",c>0?0:c<0?1:-1);m.put("reason",reason);m.put("points",Arrays.asList(points[0],points[1]));
+  return m;
+ }
  public static int[] meldScores(List<Meld> a,List<Meld> b,Comparator<Suit> tieBreak) {
   Comparator<Meld> order=(x,y)->compare(x,y,tieBreak);
   int c=a.isEmpty()?(b.isEmpty()?0:-1):b.isEmpty()?1:order.compare(Collections.max(a,order),Collections.max(b,order));

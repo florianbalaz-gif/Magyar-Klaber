@@ -9,7 +9,7 @@ final class KlaberCardArt {
  static void init(android.content.Context ctx){
   if(cards!=null)return;
   Bitmap[] sheets=new Bitmap[4];
-  for(int s=0;s<4;s++)try(java.io.InputStream in=ctx.getAssets().open("suit-"+s+".webp")){
+  for(int s=0;s<4;s++)try(java.io.InputStream in=ctx.getAssets().open("assets/deck/suit-"+s+".webp")){
    sheets[s]=BitmapFactory.decodeStream(in);
    if(sheets[s]==null||sheets[s].getWidth()!=1536||sheets[s].getHeight()!=292)
     throw new IllegalStateException("Ungültiges Kartenblatt "+s);

@@ -19,7 +19,7 @@ function showError(e){
  'auth/network-request-failed':'Die Google-Anmeldung ist wegen einer Netzwerkstörung fehlgeschlagen.'};
  if(e?.code==='permission-denied')e=Error('Firebase-Berechtigung verweigert ('+e.code+').');
  let s=document.querySelector('.status');if(!s){s=el('p',null,'status error');root.prepend(s);}s.classList.add('error');s.textContent=messages[e?.code]||e?.message||String(e);}
-function clean(){clearTimeout(frameTimer);frameTimer=null;playFrame=null;playedCount=null;animating=false;frameTarget=0;clearTimeout(reactionTimer);reactions.clear();lastScores=null;for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
+function clean(){KlaberPremium.unmount();document.body.classList.remove("kp-mode");clearTimeout(frameTimer);frameTimer=null;playFrame=null;playedCount=null;animating=false;frameTarget=0;clearTimeout(reactionTimer);reactions.clear();lastScores=null;for(let stop of guestStops.values())stop();guestStops.clear();names.clear();photos.clear();clearTimeout(trickTimer);trickTimer=null;shownTrick=null;for(let stop of stops)stop();stops=[];roomId=null;room=null;view=null;offline=null;busy=false;}
 function home(){
  clean();document.body.classList.remove('game-mode');root.replaceChildren();
  let hero=el('section',null,'cafe-hero');
@@ -311,7 +311,7 @@ function reactionPicker(){
  box.append(choices);return box;
 }
 function watch(id){
- clean();lastCall=-1;lastTricks=-1;roomId=id;if(!user.isAnonymous)localStorage.setItem('table:'+user.uid,id);root.replaceChildren(el('p','Tisch wird geladen …'));
+ enableAudio();clean();lastCall=-1;lastTricks=-1;roomId=id;if(!user.isAnonymous)localStorage.setItem('table:'+user.uid,id);root.replaceChildren(el('p','Tisch wird geladen …'));
  let commandStops=new Map(),viewStop=null;
  stops.push(F.onSnapshot(F.collection(db,'klaberTables',id,'reactions'),snap=>{
   if(roomId!==id)return;
@@ -336,6 +336,7 @@ function watch(id){
  },showError));
 }
 async function startGame(reset=false){
+ enableAudio();
  let id=roomId,seed=Number(crypto.getRandomValues(new Uint32Array(2))[0])*65536+(crypto.getRandomValues(new Uint32Array(1))[0]&65535);
  await F.runTransaction(db,async tx=>{
   let rs=await tx.get(table(id)),ss=await tx.get(state(id)),t=rs.data();
@@ -395,7 +396,7 @@ async function leave(){
  localStorage.removeItem('table:'+user.uid);home();
 }
 function startOffline(){
- clean();lastCall=-1;lastTricks=-1;let seed=Math.floor(Math.random()*2**48);offline=replay(seed,['local','bot:1','bot:2','bot:3'],[]);view=offline.view(0);render();
+ enableAudio();clean();lastCall=-1;lastTricks=-1;let seed=Math.floor(Math.random()*2**48);offline=replay(seed,['local','bot:1','bot:2','bot:3'],[]);view=offline.view(0);render();
 }
 let names=new Map(),photos=new Map();
 let guestStops=new Map();
@@ -514,6 +515,17 @@ function showLastTrick(v,seats,my){
  document.body.append(dialog);dialog.showModal();
 }
 function render(){
+ if(view&&room?.status!=='waiting'){
+  document.body.classList.add('kp-mode');document.body.classList.remove('game-mode');
+  const seats=offline?['local','bot:1','bot:2','bot:3']:view.seats,my=offline?0:seats.indexOf(user.uid);
+  if(my<0)return;
+  if(!offline)loadNames(seats);
+  KlaberPremium.render(root,{view,key:roomId||'offline',my,names:seats.map((p,i)=>p.startsWith('bot:')?['Du','KI 1','Partner','KI 2'][(i-my+4)%4]:playerName(p,i)),restart:!!offline||room?.owner===user?.uid,
+   photos:seats.map(p=>p===user?.uid?profile?.photo:photos.get(p)),reactions:seats.map(p=>{const r=reactions.get(p);return r&&r.until>Date.now()?reactionIcons[r.value]:null;})},
+   {send,restart:()=>offline?startOffline():startGame(true).catch(showError),leave:()=>offline?home():room?.owner===user?.uid?leave().catch(showError):home(),react:i=>sendReaction(i).catch(showError),volume:(m,x)=>{localStorage.setItem('klaber-music',m);localStorage.setItem('klaber-sfx',x);muted=m===0&&x===0;}});
+  return;
+ }
+ document.body.classList.remove('kp-mode');
  document.body.classList.toggle('game-mode',!!view);
  root.replaceChildren();
  if(room?.status==='waiting'){
@@ -653,6 +665,9 @@ async function init(){
   });
  }catch{ready=false;}
 }
-document.querySelector('#sound').onclick=()=>{muted=!muted;document.querySelector('#sound').textContent=muted?'♫':'♪';if(muted){music.pause();try{speechSynthesis.cancel();}catch{}}else music.play().catch(showError);};
+function enableAudio(){const m=Number(localStorage.getItem('klaber-music')??.35),x=Number(localStorage.getItem('klaber-sfx')??.8);muted=m===0&&x===0;KlaberPremium.setVolume(m,x);KlaberPremium.resume();document.querySelector('#sound').textContent=muted?'♫':'♪';}
+document.querySelector('#sound').onclick=()=>{if(muted){localStorage.setItem('klaber-music',.35);localStorage.setItem('klaber-sfx',.8);enableAudio();}else{muted=true;localStorage.setItem('klaber-music',0);localStorage.setItem('klaber-sfx',0);KlaberPremium.setVolume(0,0);document.querySelector('#sound').textContent='♫';try{speechSynthesis.cancel();}catch{}}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)KlaberPremium.pause();else if(!muted)KlaberPremium.resume();});
+
 home();init();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261218-15').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261218-16').catch(()=>{});
