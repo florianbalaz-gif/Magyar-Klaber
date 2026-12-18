@@ -670,4 +670,4 @@ document.querySelector('#sound').onclick=()=>{if(muted){localStorage.setItem('kl
 document.addEventListener('visibilitychange',()=>{if(document.hidden)KlaberPremium.pause();else if(!muted)KlaberPremium.resume();});
 
 home();init();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261218-17').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=20261218-18').catch(()=>{});

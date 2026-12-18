@@ -1,4 +1,4 @@
-const CACHE='klaber-web-17';
+const CACHE='klaber-web-18';
 const FILES=['/','/invite.html','/rules.html','/geschichte.html','/index.html','/style.css','/app.mjs','/engine.mjs','/manifest.webmanifest',
  ...Array.from({length:4},(_,i)=>'/assets/deck/suit-'+i+'.webp'),'/assets/deck/suit-symbols.webp','/invite-policy.mjs','/premium.js','/premium.css','/premium.html','/assets/cafe.webp','/assets/music/cafe.ogg','/assets/music/play.ogg','/assets/music/final.ogg','/assets/music/meld.ogg','/assets/music/win.ogg','/assets/music/kontra.ogg','/assets/violin_csardas.mp3','/assets/trick_snap.wav',
  ...['felt_table','player_0','player_1','player_2','player_3','court_0','court_1','court_2','court_3'].map(n=>'/assets/'+n+'.webp')];
